@@ -7,7 +7,9 @@ using AndroidX.Core.Content;
 using FileShare.Mobile.Services;
 using System.Runtime.Versioning;
 
+#pragma warning disable IDE0130 // 命名空间与文件夹结构不匹配
 namespace FileShare.Mobile;
+#pragma warning restore IDE0130 // 命名空间与文件夹结构不匹配
 
 [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 public class MainActivity : MauiAppCompatActivity
@@ -18,6 +20,11 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+
+        // MAUI 默认采用 edge-to-edge，内容会延伸到状态栏/导航栏下方；
+        // 部分设备上页面标题会被状态栏遮挡（例如历史页“历史”顶部被裁切）。
+        // 这里关闭 edge-to-edge，让系统为状态栏和底部导航栏预留空间。
+        AndroidX.Core.View.WindowCompat.SetDecorFitsSystemWindows(Window!, true);
 
         // 请求通知权限
 #pragma warning disable CA1416 // 验证平台兼容性

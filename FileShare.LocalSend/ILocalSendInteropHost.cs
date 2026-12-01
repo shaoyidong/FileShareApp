@@ -31,8 +31,19 @@ public interface ILocalSendInteropHost : IDisposable
     /// <summary>通过 LocalSend 组播发现到新设备时触发。</summary>
     event Action<LocalSendPeer>? PeerDiscovered;
 
+    /// <summary>
+    /// 已发现的设备长时间不再宣告（下线 / 退出）时触发，参数为 <see cref="LocalSendPeer.DeviceId"/>。
+    /// </summary>
+    event Action<string>? PeerLost;
+
     /// <summary>已发现的 LocalSend 设备。</summary>
     IReadOnlyCollection<LocalSendPeer> Peers { get; }
+
+    /// <summary>
+    /// 清除 LocalSend 对端信任记录。对端重装应用 / 同一 IP 换了客户端后，
+    /// 可手动清空这些历史指纹记录（正常情况下会自动按新身份重新信任）。
+    /// </summary>
+    void ClearTrustedPeers();
 
     /// <summary>
     /// 用 IP + 端口探测对端是否是 LocalSend 设备（跨子网 / 组播被拦时的兜底）。

@@ -1,6 +1,3 @@
-using CommunityToolkit.Maui;
-using CommunityToolkit.Maui.Extensions;
-using CommunityToolkit.Maui.Views;
 using FileShare.Mobile.ViewModels;
 
 namespace FileShare.Mobile.Views;
@@ -11,43 +8,41 @@ public partial class HistoryPage : ContentPage
     {
         InitializeComponent();
         BindingContext = viewModel;
-        this.Loaded += HistoryPage_Loaded;
     }
 
-    private void HistoryPage_Loaded(object? sender, EventArgs e)
-    {
-        //数据加载
-        if (BindingContext is HistoryViewModel viewModel)
-        {
-            Task.Run(async () => await viewModel.LoadHistoryAsync());
-        }
-    }
+    private bool _firstAppearance = true;
 
     protected override void OnAppearing()
     {
-        base.OnAppearing();       
-    }
-    
-    // 获取元素绝对位置的辅助方法（你需要自己实现）
-    private Point GetAbsolutePosition(VisualElement element)
-    {
-        // 方法一：使用 Microsoft.Maui.Controls.ElementExtensions
-        // var bounds = element.GetAbsoluteBounds(); // 这个扩展方法可能不存在，取决于版本
+        base.OnAppearing();
 
-        // 方法二：手动递归计算（最保险）
-        double x = 0, y = 0;
-        var currentElement = element;
-        while (currentElement != null)
+        if (BindingContext is not HistoryViewModel viewModel)
         {
-            x += currentElement.X;
-            y += currentElement.Y;
-            currentElement = currentElement.Parent as VisualElement;
+            return;
         }
 
-        // 注意：这样计算得到的是相对于页面的坐标，不是屏幕坐标。
-        // 如果页面有滚动或偏移，可能需要额外处理。
-        // 一个更可靠的方式是使用 IView 接口的 GetLocationOnScreen 方法（需要自定义渲染器或原生平台调用）。
+        if (_firstAppearance)
+        {
+            _firstAppearance = false;
 
-        return new Point(x, y);
+            // 先让页面完成首帧渲染（IsLoading 初始为 true，首帧会显示加载圈），
+            // 再开始查询；否则首次进入时列表布局会占用 UI 线程，加载圈来不及绘制。
+            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(120), () => _ = viewModel.LoadHistoryAsync());
+            return;
+        }
+
+        // 再次进入时静默刷新：刚接收/发送完的记录必须能立刻出现在历史里
+        // （列表已加载过，不会再弹全屏加载圈）。
+        _ = viewModel.LoadHistoryAsync();
+    }
+
+    /// <summary>更多操作（打开 / 复制 / 信息 / 删除），使用移动端底部操作面板。</summary>
+    private void OnMoreClicked(object? sender, EventArgs e)
+    {
+        if (BindingContext is HistoryViewModel viewModel
+            && sender is Button { CommandParameter: HistoryItemViewModel item })
+        {
+            viewModel.ShowOperationContextMenuCommand.Execute(item);
+        }
     }
 }

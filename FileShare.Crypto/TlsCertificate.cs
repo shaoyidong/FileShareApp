@@ -74,6 +74,14 @@ namespace FileShare.Crypto
         /// </summary>
         public X509Certificate2 LoadX509Certificate(string password)
         {
+            // Android / iOS 既不支持 PersistKeySet，也不支持 PKCS#12 默认的 RC2 加密算法，
+            // 直接把 PEM（证书 + PKCS#8 私钥）加载成内存证书，绕开 PFX 解密。
+            if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+            {
+                var (certPem, keyPem) = ExportPem();
+                return X509Certificate2.CreateFromPem(certPem, keyPem);
+            }
+
             byte[] pfx = ExportPfx(password);
             return X509CertificateLoader.LoadPkcs12(pfx, password,
                 X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable | X509KeyStorageFlags.UserKeySet);

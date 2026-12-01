@@ -329,6 +329,16 @@ public class UdpMulticastDiscoveryService : IDeviceDiscoveryService
             var data = BuildDiscoveryPacket();
             await SendMulticastAsync(data, cancellationToken).ConfigureAwait(false);
         }
+        catch (Exception ex) when (
+            ex is SocketException socketEx &&
+            socketEx.SocketErrorCode is SocketError.AccessDenied
+                or SocketError.NetworkUnreachable
+                or SocketError.HostUnreachable)
+        {
+            // Android/iOS 进入后台后会限制组播发送（EACCES / ENETUNREACH），
+            // 这是系统省电策略的预期行为，不该每次公告都刷 Warning 掩盖真正的网络故障。
+            _logger.LogDebug(ex, "发送发现数据包失败（后台网络受限，忽略）");
+        }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "发送发现数据包失败");

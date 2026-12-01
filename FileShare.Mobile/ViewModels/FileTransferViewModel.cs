@@ -1,4 +1,5 @@
 using FileShare.Core.Models;
+using FileShare.Mobile.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace FileShare.Mobile.ViewModels;
@@ -147,12 +148,12 @@ public partial class FileTransferViewModel : ViewModelBase
     // 状态文本显示
     public string StatusText => Status switch
     {
-        TransferStatus.Pending => "等待中",
-        TransferStatus.Transferring => "传输中",
-        TransferStatus.Completed => "已完成",
-        TransferStatus.Failed => "失败",
-        TransferStatus.Cancelled => "已取消",
-        _ => "未知状态"
+        TransferStatus.Pending => L.Get("等待中"),
+        TransferStatus.Transferring => L.Get("传输中"),
+        TransferStatus.Completed => L.Get("已完成"),
+        TransferStatus.Failed => L.Get("失败"),
+        TransferStatus.Cancelled => L.Get("已取消"),
+        _ => L.Get("未知状态")
     };
 
     private TransferDirection _direction;
@@ -167,9 +168,9 @@ public partial class FileTransferViewModel : ViewModelBase
 
     public string DirectionText => Direction switch
     {
-        TransferDirection.Send => "发送",
-        TransferDirection.Receive => "接收",      
-        _ => "未知状态"
+        TransferDirection.Send => L.Get("发送"),
+        TransferDirection.Receive => L.Get("接收"),      
+        _ => L.Get("未知状态")
     };
   
 

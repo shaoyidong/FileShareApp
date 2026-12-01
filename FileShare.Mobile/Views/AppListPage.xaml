@@ -4,10 +4,11 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:fonts="clr-namespace:Fonts"
+    xmlns:loc="clr-namespace:FileShare.Mobile.Localization"
     xmlns:viewmodels="clr-namespace:FileShare.Mobile.ViewModels"
     xmlns:models="clr-namespace:FileShare.Mobile.Models"
     x:DataType="viewmodels:AppListViewModel"
-    Title="已安装应用">
+    Title="{loc:Tr 已安装应用}">
     <!--  工具栏项会显示在导航栏右侧  -->
     <ContentPage.ToolbarItems>
         <ToolbarItem
@@ -22,7 +23,7 @@
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="models:InstalledAppInfo">
                     <Grid Padding="10,0" ColumnDefinitions="Auto, *">
-						<Border Margin="0,3" Padding="10" >
+						<Border Margin="0,3" Padding="10" BackgroundColor="{AppThemeBinding Light={StaticResource LightSecondaryBackground}, Dark={StaticResource DarkSecondaryBackground}}" >
 							<Image VerticalOptions="Center"
 								   Grid.Column="0" 
 								   Aspect="AspectFit" WidthRequest="48" HeightRequest="48"
@@ -36,11 +37,11 @@
 							<StackLayout Orientation="Horizontal" Spacing="10">
 								<Label
 									FontSize="Small"
-									Text="{Binding FormattedApkSize, StringFormat='大小: {0:f1}'}"
+									Text="{Binding ApkSizeText}"
 									TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
 								<Label
 									FontSize="Small"
-									Text="{Binding VersionName, StringFormat='版本: {0}'}"
+									Text="{Binding VersionText}"
 									TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
 							</StackLayout>                           
                             <Label

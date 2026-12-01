@@ -41,6 +41,12 @@ public class FileTransferInfo
     public required string ReceiverId { get; set; }
 
     /// <summary>
+    /// 发送者设备名（对端在请求中声明的名称，旧客户端可能为空）。
+    /// 用于在设备发现不可靠时仍能显示「来自 xxx」。
+    /// </summary>
+    public string? SenderDeviceName { get; set; }
+
+    /// <summary>
     /// 传输进度百分比
     /// </summary>
     public double ProgressPercentage => FileSize > 0 ? (double)TransferredSize / FileSize * 100 : 0;

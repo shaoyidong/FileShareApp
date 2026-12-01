@@ -21,7 +21,7 @@ public class MauiPickerService : IPickerService
     public Task<string?> PickFolderAsync(string title, bool forSaving = false)
     {
 #if WINDOWS
-        return PickFolderWindowsAsync(title);
+        return PickFolderWindowsAsync();
 #elif ANDROID
         return SafFolderPicker.PickAsync(forSaving);
 #else
@@ -31,7 +31,7 @@ public class MauiPickerService : IPickerService
     }
 
 #if WINDOWS
-    private static async Task<string?> PickFolderWindowsAsync(string title)
+    private static async Task<string?> PickFolderWindowsAsync()
     {
         var picker = new Windows.Storage.Pickers.FolderPicker
         {
@@ -41,7 +41,7 @@ public class MauiPickerService : IPickerService
         // FolderPicker 需要至少一个过滤项，否则会抛异常
         picker.FileTypeFilter.Add("*");
 
-        var window = Microsoft.Maui.Controls.Application.Current?.Windows?.FirstOrDefault()?.Handler?.PlatformView
+        var window = Microsoft.Maui.Controls.Application.Current?.Windows?[0]?.Handler?.PlatformView
             as Microsoft.UI.Xaml.Window;
 
         if (window is not null)

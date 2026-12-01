@@ -50,6 +50,8 @@ public sealed class JsonAppSettingsService : IAppSettingsService
     /// <inheritdoc />
     public bool Reload()
     {
+        var needsMigration = false;
+        bool result;
         lock (_gate)
         {
             try
@@ -64,17 +66,35 @@ public sealed class JsonAppSettingsService : IAppSettingsService
                 var loaded = JsonSerializer.Deserialize(json, SourceGenerationContext.Default.AppSettings)
                              ?? new AppSettings();
                 loaded.Normalize();
+
+                // 旧默认端口迁移：5237 在 Windows 上常落入 WSL/Docker/Hyper-V 的 TCP 保留段，
+                // Bind 会报 10013 导致服务起不来。旧配置自动换到新默认端口，避免用户被卡住。
+                if (loaded.TransferPort == AppSettings.LegacyDefaultTransferPort)
+                {
+                    loaded.TransferPort = AppSettings.DefaultTransferPort;
+                    needsMigration = true;
+                }
+
                 _current = loaded;
                 _logger.LogInformation("已加载设置: {Path}", SettingsFilePath);
-                return true;
+                result = true;
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "读取设置失败，使用默认设置: {Path}", SettingsFilePath);
                 _current = new AppSettings();
-                return false;
+                result = false;
             }
         }
+
+        // Lock 不可重入，落盘必须在锁外做
+        if (needsMigration)
+        {
+            _logger.LogInformation("传输端口已由旧默认 {Old} 迁移为 {New}", AppSettings.LegacyDefaultTransferPort, AppSettings.DefaultTransferPort);
+            Save();
+        }
+
+        return result;
     }
 
     /// <inheritdoc />

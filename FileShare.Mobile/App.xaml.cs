@@ -1,5 +1,6 @@
 
 using FileShare.Core.Services;
+using FileShare.Mobile.Helpers;
 using Microsoft.Extensions.Logging;
 
 namespace FileShare.Mobile;
@@ -12,6 +13,7 @@ public partial class App : Microsoft.Maui.Controls.Application
     public App(IFileShareServiceManager serviceManager, ILoggerFactory loggerFactory)
 	{
 		InitializeComponent();
+        ThemeHelper.Apply();
         _serviceManager = serviceManager;
         _logger = loggerFactory.CreateLogger<App>();
         AppDomain.CurrentDomain.ProcessExit += (s, e) =>
@@ -36,6 +38,7 @@ public partial class App : Microsoft.Maui.Controls.Application
 
         window.Destroying += (s, e) =>
         {
+            _logger.LogInformation("主窗口销毁，停止服务");
             if (_isShuttdown) return;
             _serviceManager.StopServicesAsync();
             _isShuttdown = true;
@@ -46,11 +49,13 @@ public partial class App : Microsoft.Maui.Controls.Application
 
     protected override void OnSleep()
     {
+        _logger.LogInformation("App 进入后台（OnSleep）");
         base.OnSleep();
     }
 
     protected override void OnResume()
     {
+        _logger.LogInformation("App 回到前台（OnResume）");
         base.OnResume();
     }
     

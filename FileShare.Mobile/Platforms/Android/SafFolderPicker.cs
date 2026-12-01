@@ -7,7 +7,9 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 
+#pragma warning disable IDE0130 // 命名空间与文件夹结构不匹配
 namespace FileShare.Mobile.Services;
+#pragma warning restore IDE0130 // 命名空间与文件夹结构不匹配
 
 /// <summary>
 /// Android 目录选择（SAF，<c>ACTION_OPEN_DOCUMENT_TREE</c>）。
@@ -51,7 +53,7 @@ internal static class SafFolderPicker
             _pending = null;
         }
 
-        return _pending.Task;
+        return _pending?.Task??Task.FromResult<string?>(string.Empty);
     }
 
     /// <summary>由 <c>MainActivity</c> 转发 <c>OnActivityResult</c>。</summary>
@@ -133,7 +135,7 @@ internal static class SafFolderPicker
         var cacheRoot = Path.Combine(FileSystem.CacheDirectory, "saf", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(cacheRoot);
 
-        CopyChildren(context, treeUri, DocumentsContract.GetTreeDocumentId(treeUri), cacheRoot);
+        CopyChildren(context, treeUri, DocumentsContract.GetTreeDocumentId(treeUri)??string.Empty, cacheRoot);
         return cacheRoot;
     }
 

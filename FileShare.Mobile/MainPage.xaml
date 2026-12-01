@@ -3,625 +3,418 @@
     x:Class="FileShare.Mobile.MainPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:controls="clr-namespace:FileShare.Mobile.Controls"
-    xmlns:coreModel="clr-namespace:FileShare.Core.Models;assembly=FileShare.Core"
     xmlns:f="clr-namespace:Fonts"
-    xmlns:helpers="clr-namespace:FileShare.Mobile.Helpers"
+    xmlns:loc="clr-namespace:FileShare.Mobile.Localization"
+    xmlns:models="clr-namespace:FileShare.Core.Models;assembly=FileShare.Core"
     xmlns:vm="clr-namespace:FileShare.Mobile.ViewModels"
-    x:Name="MainPageView"
-    Title="局域网文件传输"
-    Padding="0"
-    x:DataType="vm:MainPageViewModel">
+    x:DataType="vm:MainPageViewModel"
+    Shell.NavBarIsVisible="False"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackgroundLight}, Dark={StaticResource PageBackgroundDark}}">
 
-    <ContentPage.Resources>
-        <helpers:StatusToColorConverter x:Key="StatusToColorConverter" />
-        <helpers:TransferDirectionToColorConverter x:Key="TransferDirectionToColorConverter" />
-        <!--  样式定义  -->
-        <Style x:Key="TitleLabel" TargetType="Label">
-            <Setter Property="FontSize" Value="18" />
-            <Setter Property="FontAttributes" Value="Bold" />
-            <!--<Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource DarkOnLightBackground}, Dark={StaticResource LightOnDarkBackground}}" />-->
-        </Style>
+    <Grid RowDefinitions="Auto,*">
 
-        <Style x:Key="StatusLabel" TargetType="Label">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-        </Style>
-
-        <Style x:Key="PrimaryButton" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-            <!--<Setter Property="TextColor" Value="White" />-->
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="15,10" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="FontAttributes" Value="None" />
-        </Style>
-
-        <Style x:Key="SecondaryButton" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Gray400}, Dark={StaticResource Gray600}}" />
-            <!--<Setter Property="TextColor" Value="White" />-->
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="FontSize" Value="14" />
-        </Style>
-
-        <Style x:Key="AcceptButton" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource Primary}}" />
-            <!--<Setter Property="TextColor" Value="White" />-->
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="FontSize" Value="14" />
-        </Style>
-
-        <Style x:Key="RejectButton" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource Primary}}" />
-            <!--<Setter Property="TextColor" Value="White" />-->
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="FontSize" Value="14" />
-        </Style>
-
-        <Style x:Key="RemoveButton" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="Transparent" />
-            <Setter Property="TextColor" Value="#e74c3c" />
-            <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="6,0,0,0" />
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="MinimumHeightRequest" Value="0" />
-            <Setter Property="MinimumWidthRequest" Value="0" />
-        </Style>
-    </ContentPage.Resources>
-
-    <Grid Padding="0">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="1.2*" />
-        </Grid.RowDefinitions>
-
-        <!--  状态栏  -->
-        <Border
-            Grid.Row="0"
-            Margin="16,8,16,13"
-            Padding="12"
-            Background="{AppThemeBinding Light={StaticResource LightSecondaryBackground},
-                                         Dark={StaticResource DarkSecondaryBackground}}"
-            Stroke="Transparent"
-            StrokeShape="RoundRectangle 12"
-            StrokeThickness="0">
-            <Border.Shadow>
-                <Shadow
-                    Brush="{AppThemeBinding Light=#000000,
-                                            Dark=#FFFFFF}"
-                    Opacity="0.1"
-                    Radius="4"
-                    Offset="0,2" />
-            </Border.Shadow>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+        <!--  顶部标题栏  -->
+        <Grid Grid.Row="0" Padding="20,14,16,6" ColumnDefinitions="*,Auto">
+            <VerticalStackLayout Spacing="2">
                 <Label
-                    HorizontalOptions="Start"
+                    FontAttributes="Bold"
+                    FontSize="28"
+                    Text="FileShare"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                <Label
+                    FontSize="13"
                     LineBreakMode="TailTruncation"
-                    Style="{StaticResource StatusLabel}"
+                    MaxLines="1"
                     Text="{Binding StatusMessage}"
-                    VerticalOptions="Center" />
-            </Grid>
-        </Border>
-
-        <!--  设备列表  -->
-        <Border
-            Grid.Row="1"
-            Margin="16,0,16,13"
-            Padding="16"
-            Background="{AppThemeBinding Light={StaticResource LightSecondaryBackground},
-                                         Dark={StaticResource DarkSecondaryBackground}}"
-            StrokeShape="RoundRectangle 12"
-            StrokeThickness="0">
-            <Border.Shadow>
-                <Shadow
-                    Brush="{AppThemeBinding Light=#000000,
-                                            Dark=#FFFFFF}"
-                    Opacity="0.1"
-                    Radius="4"
-                    Offset="0,2" />
-            </Border.Shadow>
-            <Grid RowDefinitions="auto,auto,*,auto">
-                <Grid Margin="0,0,0,12" ColumnDefinitions="*,Auto">
-                    <Label
-                        Style="{StaticResource TitleLabel}"
-                        Text="可用设备"
-                        VerticalOptions="Center" />
-                    <!--  刷新设备按钮：扫描时图标持续旋转，对齐 Desktop MainView.axaml  -->
-                    <ImageButton
-                        Grid.Column="1"
-                        Padding="0"
-                        AnchorX="0.57"
-                        AnchorY="0.49"
-                        BackgroundColor="Transparent"
-                        BorderWidth="0"
-                        Command="{Binding RefreshDevicesCommand}"
-                        IsVisible="False"
-                        Source="{StaticResource IconArrowSync}">
-                        <ImageButton.Resources>
-                            <Style TargetType="ImageButton">
-                                <Setter Property="VisualStateManager.VisualStateGroups">
-                                    <VisualStateGroupList>
-                                        <VisualStateGroup x:Name="CommonStates">
-                                            <VisualState x:Name="Normal">
-                                                <VisualState.Setters>
-                                                    <Setter Property="BackgroundColor" Value="Transparent" />
-                                                </VisualState.Setters>
-                                            </VisualState>
-                                            <VisualState x:Name="PointerOver">
-                                                <VisualState.Setters>
-                                                    <Setter Property="BackgroundColor" Value="Transparent" />
-                                                </VisualState.Setters>
-                                            </VisualState>
-                                            <VisualState x:Name="Pressed">
-                                                <VisualState.Setters>
-                                                    <Setter Property="BackgroundColor" Value="Transparent" />
-                                                </VisualState.Setters>
-                                            </VisualState>
-                                        </VisualStateGroup>
-                                    </VisualStateGroupList>
-                                </Setter>
-                            </Style>
-                        </ImageButton.Resources>
-                        <ImageButton.Triggers>
-                            <DataTrigger
-                                Binding="{Binding IsScanning}"
-                                TargetType="ImageButton"
-                                Value="True">
-                                <DataTrigger.EnterActions>
-                                    <controls:RotateToggleAction IsRunning="True" />
-                                </DataTrigger.EnterActions>
-                                <DataTrigger.ExitActions>
-                                    <controls:RotateToggleAction IsRunning="False" />
-                                </DataTrigger.ExitActions>
-                            </DataTrigger>
-                        </ImageButton.Triggers>
-                    </ImageButton>
-                    <Button
-                        Grid.Column="1"
-                        Padding="0"
-                        BackgroundColor="White"
-                        BorderWidth="0"
-                        Command="{Binding RefreshDevicesCommand}"
-                        FontFamily="{x:Static f:FluentUI.FontFamily}"
-                        FontSize="{StaticResource IconSize}"
-                        HeightRequest="30"
-                        HorizontalOptions="Center"
-                        IsVisible="False"
-                        Text="{x:Static f:FluentUI.arrow_sync_24_regular}"
-                        TextColor="{AppThemeBinding Light={StaticResource Black},
-                                                    Dark={StaticResource SecondaryDarkText}}"
-                        VerticalOptions="Center"
-                        WidthRequest="30">
-                        <Button.Triggers>
-                            <DataTrigger
-                                Binding="{Binding IsScanning}"
-                                TargetType="Button"
-                                Value="True">
-                                <DataTrigger.EnterActions>
-                                    <controls:RotateToggleAction IsRunning="True" />
-                                </DataTrigger.EnterActions>
-                                <DataTrigger.ExitActions>
-                                    <controls:RotateToggleAction IsRunning="False" />
-                                </DataTrigger.ExitActions>
-                            </DataTrigger>
-                        </Button.Triggers>
-                    </Button>
-                    <Grid
-                        Grid.Column="1"
-                        Padding="0"
-                        AnchorX="0.5"
-                        AnchorY="0.5"
-                        Background="Transparent"
-                        HeightRequest="{StaticResource IconBorderSize}"
-                        WidthRequest="{StaticResource IconBorderSize}">
-                        <Grid.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding RefreshDevicesCommand}" />
-                        </Grid.GestureRecognizers>
-                        <Label
-                            Margin="0"
-                            Padding="0"
-                            FontFamily="{x:Static f:FluentUI.FontFamily}"
-                            FontSize="{StaticResource IconSize}"
-                            HorizontalOptions="Center"
-                            Text="{x:Static f:FluentUI.arrow_sync_24_regular}"
-                            TextColor="{AppThemeBinding Light={StaticResource Black},
-                                                        Dark={StaticResource SecondaryDarkText}}"
-                            TranslationX="-0.32"
-                            TranslationY="-0.4"
-                            VerticalOptions="Center" />
-                        <Grid.Triggers>
-                            <DataTrigger
-                                Binding="{Binding IsScanning}"
-                                TargetType="Grid"
-                                Value="True">
-                                <DataTrigger.EnterActions>
-                                    <controls:RotateToggleAction IsRunning="True" />
-                                </DataTrigger.EnterActions>
-                                <DataTrigger.ExitActions>
-                                    <controls:RotateToggleAction IsRunning="False" />
-                                </DataTrigger.ExitActions>
-                            </DataTrigger>
-                        </Grid.Triggers>
-                    </Grid>
-                </Grid>
-
-                <!--  手动直连 / 网段扫描：跨子网或广播被拦截时的兜底入口  -->
-                <VerticalStackLayout Grid.Row="1" Margin="0,0,0,10" Spacing="6">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <Entry
-                            Grid.Column="0"
-                            Keyboard="Text"
-                            Placeholder="IP 直连：192.168.1.20:5237"
-                            Text="{Binding ManualAddress}" />
-                        <Button
-                            Grid.Column="1"
-                            Command="{Binding ConnectByAddressCommand}"
-                            Style="{StaticResource SecondaryButton}"
-                            Text="连接" />
-                    </Grid>
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <Entry
-                            Grid.Column="0"
-                            Keyboard="Text"
-                            Placeholder="网段扫描：192.168.1.0/24"
-                            Text="{Binding SubnetCidr}" />
-                        <Button
-                            Grid.Column="1"
-                            Command="{Binding ScanSubnetCommand}"
-                            IsEnabled="{Binding IsNotSubnetScanning}"
-                            Style="{StaticResource SecondaryButton}"
-                            Text="扫描" />
-                    </Grid>
-                    <ProgressBar
-                        Progress="{Binding SubnetScanProgress01}"
-                        IsVisible="{Binding IsSubnetScanning}" />
-                </VerticalStackLayout>
-
-                <CollectionView
-                    Grid.Row="2"
-                    BackgroundColor="Transparent"
-                    ItemsSource="{Binding Devices}"
-                    SelectedItem="{Binding SelectedDevice}"
-                    SelectionMode="Single">
-                    <CollectionView.ItemsLayout>
-                        <GridItemsLayout
-                            HorizontalItemSpacing="5"
-                            Orientation="Vertical"
-                            Span="2"
-                            VerticalItemSpacing="5" />
-                    </CollectionView.ItemsLayout>
-                    <CollectionView.ItemTemplate>
-                        <DataTemplate x:DataType="coreModel:DeviceInfo">
-                            <Border
-                                Padding="10"
-                                Background="{AppThemeBinding Light={StaticResource LightBackground},
-                                                             Dark={StaticResource DarkBackground}}"
-                                Stroke="{AppThemeBinding Light={StaticResource Gray200},
-                                                         Dark={StaticResource Gray600}}"
-                                StrokeShape="RoundRectangle 12"
-                                StrokeThickness="1">
-                                <StackLayout Orientation="Vertical" Spacing="3">
-                                    <Label
-                                        FontAttributes="Bold"
-                                        FontSize="16"
-                                        Text="{Binding DeviceName}"
-                                        TextColor="{AppThemeBinding Light={StaticResource DarkOnLightBackground},
-                                                                    Dark={StaticResource LightOnDarkBackground}}" />
-                                    <Label
-                                        FontSize="14"
-                                        HorizontalOptions="Start"
-                                        Text="{Binding DeviceType}"
-                                        TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                                                    Dark={StaticResource Gray400}}"
-                                        VerticalOptions="Center" />
-                                    <Label
-                                        FontSize="14"
-                                        Text="{Binding IpAddress}"
-                                        TextColor="{AppThemeBinding Light={StaticResource Primary},
-                                                                    Dark={StaticResource PrimaryDark}}" />
-                                </StackLayout>
-                            </Border>
-                        </DataTemplate>
-                    </CollectionView.ItemTemplate>
-                    <CollectionView.EmptyView>
-                        <Label
-                            Margin="0,40,0,0"
-                            FontSize="14"
-                            HorizontalOptions="Center"
-                            Text="暂无可用设备，请确保设备连接同一Wifi"
-                            TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                                        Dark={StaticResource Gray400}}"
-                            VerticalOptions="Center" />
-                    </CollectionView.EmptyView>
-                </CollectionView>
-
-                <Grid
-                    Grid.Row="3"
-                    Margin="0,16,0,0"
-                    ColumnDefinitions="*,*"
-                    ColumnSpacing="10"
-                    RowDefinitions="Auto,Auto,Auto,Auto,Auto"
-                    RowSpacing="10">
-                    <Button
-                        Grid.Column="0"
-                        Grid.ColumnSpan="1"
-                        Command="{Binding SendFileCommand}"
-                        HorizontalOptions="Fill"
-                        IsEnabled="{Binding IsDeviceSelected}"
-                        Style="{StaticResource PrimaryButton}"
-                        Text="发送文件" />
-                    <Button
-                        Grid.Column="1"
-                        Command="{Binding SendMultipleFilesCommand}"
-                        HorizontalOptions="Fill"
-                        IsEnabled="{Binding IsDeviceSelected}"
-                        Style="{StaticResource SecondaryButton}"
-                        Text="多选文件" />
-                    <Button
-                        Grid.Row="1"
-                        Grid.Column="0"
-                        Command="{Binding SendFolderCommand}"
-                        HorizontalOptions="Fill"
-                        IsEnabled="{Binding IsDeviceSelected}"
-                        Style="{StaticResource SecondaryButton}"
-                        Text="发送文件夹" />
-                    <Button
-                        Grid.Row="1"
-                        Grid.Column="1"
-                        Command="{Binding ChooseSaveDirectoryCommand}"
-                        HorizontalOptions="Fill"
-                        Style="{StaticResource SecondaryButton}"
-                        Text="保存位置" />
-                    <Button
-                        Grid.Row="2"
-                        Grid.Column="0"
-                        Command="{Binding SendTextCommand}"
-                        HorizontalOptions="Fill"
-                        IsEnabled="{Binding IsDeviceSelected}"
-                        Style="{StaticResource SecondaryButton}"
-                        Text="发送文本" />
-                    <Button
-                        Grid.Row="2"
-                        Grid.Column="1"
-                        Command="{Binding ToggleSettingsCommand}"
-                        HorizontalOptions="Fill"
-                        Style="{StaticResource SecondaryButton}"
-                        Text="设置" />
-                    <!--  发送媒体：系统选择器只显示图片 / 视频（对齐 LocalSend 移动端）  -->
-                    <Button
-                        Grid.Row="3"
-                        Grid.Column="0"
-                        Grid.ColumnSpan="2"
-                        Command="{Binding SendMediaCommand}"
-                        HorizontalOptions="Fill"
-                        IsEnabled="{Binding IsDeviceSelected}"
-                        Style="{StaticResource PrimaryButton}"
-                        Text="发送媒体（图片 / 视频）" />
-                    <Button
-                        Grid.Row="4"
-                        Grid.Column="0"
-                        Grid.ColumnSpan="2"
-                        Command="{Binding NavigateToAppListCommand}"
-                        HorizontalOptions="Fill"
-                        IsEnabled="{Binding IsDeviceSelected}"
-                        IsVisible="{OnPlatform Android=true,
-                                               Default=false}"
-                        Style="{StaticResource PrimaryButton}"
-                        Text="发送应用" />
-                </Grid>
-            </Grid>
-        </Border>
-
-        <!--  传输任务  -->
-        <Border
-            Grid.Row="2"
-            Margin="16,0,16,13"
-            Padding="16"
-            Background="{AppThemeBinding Light={StaticResource LightSecondaryBackground},
-                                         Dark={StaticResource DarkSecondaryBackground}}">
-            <Border.Shadow>
-                <Shadow
-                    Brush="{AppThemeBinding Light=#000000,
-                                            Dark=#FFFFFF}"
-                    Opacity="0.1"
-                    Radius="4"
-                    Offset="0,2" />
-            </Border.Shadow>
-            <Border.StrokeShape>
-                <RoundRectangle CornerRadius="12" />
-            </Border.StrokeShape>
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Label
-                    Margin="0,0,0,12"
-                    Style="{StaticResource TitleLabel}"
-                    Text="传输任务" />
-                <!--  传输任务列表  -->
-                <CollectionView
-                    Grid.Row="1"
-                    BackgroundColor="Transparent"
-                    ItemsSource="{Binding TransferTasks}">
-                    <CollectionView.ItemsLayout>
-                        <LinearItemsLayout ItemSpacing="5" Orientation="Vertical" />
-                    </CollectionView.ItemsLayout>
-                    <CollectionView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:FileTransferViewModel">
-                            <Border
-                                Padding="10,10,10,8"
-                                Background="{AppThemeBinding Light={StaticResource LightBackground},
-                                                             Dark={StaticResource DarkBackground}}"
-                                Stroke="{AppThemeBinding Light={StaticResource Gray200},
-                                                         Dark={StaticResource Gray600}}"
-                                StrokeShape="RoundRectangle 12"
-                                StrokeThickness="1">
-                                <StackLayout Spacing="10">
-                                    <Grid ColumnDefinitions="Auto,*,Auto">
-                                        <Label
-                                            FontAttributes="None"
-                                            FontSize="16"
-                                            Text="{Binding DirectionText, StringFormat='({0})'}"
-                                            TextColor="{Binding Direction, Converter={StaticResource TransferDirectionToColorConverter}}" />
-                                        <Label
-                                            Grid.Column="1"
-                                            Margin="0,0,0,5"
-                                            FontAttributes="Bold"
-                                            FontSize="16"
-                                            LineBreakMode="TailTruncation"
-                                            Text="{Binding FileName}"
-                                            TextColor="{AppThemeBinding Light={StaticResource DarkOnLightBackground},
-                                                                        Dark={StaticResource LightOnDarkBackground}}" />
-                                        <Button
-                                            Grid.Column="2"
-                                            Command="{Binding Path=RemoveTransferCommand, Source={RelativeSource AncestorType={x:Type vm:MainPageViewModel}}, x:DataType='vm:MainPageViewModel'}"
-                                            CommandParameter="{Binding}"
-                                            Style="{StaticResource RemoveButton}"
-                                            Text="✕"
-                                            VerticalOptions="Start" />
-                                    </Grid>
-                                    <!--  文本消息：显示全文 + 复制  -->
-                                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsMessage}">
-                                        <Label
-                                            FontSize="15"
-                                            Text="{Binding MessageText}"
-                                            TextColor="{AppThemeBinding Light={StaticResource DarkOnLightBackground},
-                                                                        Dark={StaticResource LightOnDarkBackground}}" />
-                                        <Button
-                                            Grid.Column="1"
-                                            Command="{Binding Path=CopyMessageCommand, Source={RelativeSource AncestorType={x:Type vm:MainPageViewModel}}, x:DataType='vm:MainPageViewModel'}"
-                                            CommandParameter="{Binding}"
-                                            Style="{StaticResource SecondaryButton}"
-                                            Text="复制"
-                                            VerticalOptions="Start" />
-                                    </Grid>
-
-                                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsFileTransfer}">
-                                        <StackLayout Grid.Column="1" Orientation="Horizontal">
-                                            <Label
-                                                FontSize="14"
-                                                Text="{Binding FormattedTransferredSize, StringFormat='{0}'}"
-                                                TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                                                            Dark={StaticResource Gray400}}" />
-                                            <Label
-                                                FontSize="14"
-                                                Text="{Binding FormattedFileSize, StringFormat='/ {0}'}"
-                                                TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                                                            Dark={StaticResource Gray400}}" />
-                                        </StackLayout>
-                                        <Label
-                                            Grid.Column="0"
-                                            FontAttributes="None"
-                                            FontSize="14"
-                                            HorizontalOptions="Start"
-                                            Text="{Binding StatusText}"
-                                            TextColor="{Binding Status, Converter={StaticResource StatusToColorConverter}}" />
-                                    </Grid>
-
-                                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsFileTransfer}">
-                                        <ProgressBar
-                                            BackgroundColor="{AppThemeBinding Light={StaticResource Gray200},
-                                                                              Dark={StaticResource Gray600}}"
-                                            HeightRequest="10"
-                                            Progress="{Binding ProgressFraction}"
-                                            ProgressColor="{AppThemeBinding Light={StaticResource Primary},
-                                                                            Dark={StaticResource PrimaryDark}}" />
-                                        <Label
-                                            Grid.Column="1"
-                                            Margin="10,0,0,0"
-                                            FontSize="14"
-                                            HorizontalOptions="End"
-                                            Text="{Binding ProgressFraction, StringFormat='{0:P1}'}"
-                                            TextColor="{AppThemeBinding Light={StaticResource Primary},
-                                                                        Dark={StaticResource PrimaryDark}}" />
-                                    </Grid>
-                                </StackLayout>
-                            </Border>
-                        </DataTemplate>
-                    </CollectionView.ItemTemplate>
-                    <CollectionView.EmptyView>
-                        <Label
-                            Margin="0,40,0,0"
-                            FontSize="14"
-                            HorizontalOptions="Center"
-                            Text="暂无传输任务"
-                            TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                                        Dark={StaticResource Gray400}}"
-                            VerticalOptions="Center" />
-                    </CollectionView.EmptyView>
-                </CollectionView>
-            </Grid>
-        </Border>
-        <!--  设置  -->
-        <Border
-            Grid.Row="3"
-            Margin="16,0,16,13"
-            Padding="16"
-            IsVisible="{Binding IsSettingsVisible}"
-            StrokeShape="RoundRectangle 12"
-            StrokeThickness="0"
-            BackgroundColor="{AppThemeBinding Light={StaticResource White},
-                                              Dark={StaticResource OffBlack}}">
-            <Border.Shadow>
-                <Shadow
-                    Brush="{AppThemeBinding Light={StaticResource Gray200},
-                                            Dark={StaticResource Gray600}}"
-                    Offset="0,2" />
-            </Border.Shadow>
-            <VerticalStackLayout Spacing="10">
-                <Label Style="{StaticResource TitleLabel}" Text="设置" />
-
-                <Grid ColumnDefinitions="90,*">
-                    <Label VerticalOptions="Center" Text="设备名称" />
-                    <Entry
-                        Grid.Column="1"
-                        Placeholder="其他设备看到的名字"
-                        Text="{Binding DeviceNameText}" />
-                </Grid>
-
-                <Grid ColumnDefinitions="90,*">
-                    <Label VerticalOptions="Center" Text="加密传输" />
-                    <Switch
-                        Grid.Column="1"
-                        HorizontalOptions="Start"
-                        IsToggled="{Binding TlsEnabledSetting}" />
-                </Grid>
-
-                <Grid ColumnDefinitions="90,*,Auto" ColumnSpacing="8">
-                    <Label VerticalOptions="Center" Text="保存位置" />
-                    <Label
-                        Grid.Column="1"
-                        FontSize="13"
-                        LineBreakMode="TailTruncation"
-                        Text="{Binding SaveDirectoryText}"
-                        VerticalOptions="Center" />
-                    <Button
-                        Grid.Column="2"
-                        Command="{Binding ChooseSaveDirectoryCommand}"
-                        Style="{StaticResource SecondaryButton}"
-                        Text="选择" />
-                </Grid>
-
-                <Button
-                    Command="{Binding SaveSettingsCommand}"
-                    Style="{StaticResource PrimaryButton}"
-                    Text="保存设置" />
-
-                <Label
-                    FontSize="12"
-                    Text="{Binding SettingsStatus}"
-                    TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                                Dark={StaticResource Gray400}}" />
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
             </VerticalStackLayout>
-        </Border>
+
+            <Border
+                Grid.Column="1"
+                WidthRequest="42"
+                HeightRequest="42"
+                Padding="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                StrokeShape="RoundRectangle 21"
+                StrokeThickness="0"
+                VerticalOptions="Center">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding RefreshDevicesCommand}" />
+                </Border.GestureRecognizers>
+                <Image
+                    Margin="10"
+                    HeightRequest="20"
+                    HorizontalOptions="Center"
+                    Source="{StaticResource IconArrowSync}"
+                    VerticalOptions="Center"
+                    WidthRequest="20" />
+            </Border>
+        </Grid>
+
+        <!--  内容区（下拉刷新）  -->
+        <RefreshView
+            Grid.Row="1"
+            Command="{Binding RefreshDevicesCommand}"
+            IsRefreshing="{Binding IsRefreshing}">
+            <ScrollView>
+                <VerticalStackLayout Padding="20,8,20,28" Spacing="18">
+
+                    <!--  本机状态卡  -->
+                    <Border
+                        Padding="18"
+                        StrokeShape="RoundRectangle 22"
+                        StrokeThickness="0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Offset="0.0" Color="#7452FF" />
+                                <GradientStop Offset="1.0" Color="#4A22C9" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Border
+                                WidthRequest="48"
+                                HeightRequest="48"
+                                Padding="0"
+                                BackgroundColor="#33FFFFFF"
+                                StrokeShape="RoundRectangle 15"
+                                StrokeThickness="0">
+                                <Label
+                                    FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                    FontSize="22"
+                                    HorizontalOptions="Center"
+                                    Text="{x:Static f:FluentUI.phone_24_regular}"
+                                    TextColor="White"
+                                    VerticalOptions="Center" />
+                            </Border>
+
+                            <VerticalStackLayout
+                                Grid.Column="1"
+                                Spacing="2"
+                                VerticalOptions="Center">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="18"
+                                    LineBreakMode="TailTruncation"
+                                    MaxLines="1"
+                                    Text="{Binding LocalDeviceName}"
+                                    TextColor="White" />
+                                <Label
+                                    FontSize="12"
+                                    Text="{Binding LocalDeviceTypeText}"
+                                    TextColor="#DCD4FF" />
+                                <Label
+                                    FontSize="12"
+                                    LineBreakMode="TailTruncation"
+                                    MaxLines="1"
+                                    Text="{Binding LocalIpAddress}"
+                                    TextColor="#C9BFFF" />
+                            </VerticalStackLayout>
+
+                            <Border
+                                Grid.Column="2"
+                                Padding="10,4"
+                                BackgroundColor="#33FFFFFF"
+                                StrokeShape="RoundRectangle 12"
+                                StrokeThickness="0"
+                                VerticalOptions="Start">
+                                <Label
+                                    FontSize="11"
+                                    Text="{loc:Tr 在线}"
+                                    TextColor="White" />
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!--  附近设备标题  -->
+                    <Grid ColumnDefinitions="*,Auto" Padding="2,4,2,0">
+                        <Label
+                            FontAttributes="Bold"
+                            FontSize="19"
+                            Text="{loc:Tr 附近设备}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        <Label
+                            Grid.Column="1"
+                            FontSize="13"
+                            Text="{Binding DeviceCountText}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                            VerticalOptions="Center" />
+                    </Grid>
+
+                    <!--  设备列表  -->
+                    <VerticalStackLayout
+                        BindableLayout.ItemsSource="{Binding Devices}"
+                        IsVisible="{Binding HasDevices}"
+                        Spacing="10">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:DeviceInfo">
+                                <Border
+                                    Padding="14"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                                    StrokeShape="RoundRectangle 18"
+                                    StrokeThickness="1">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer
+                                            CommandParameter="{Binding .}"
+                                            Tapped="OnDeviceTapped" />
+                                    </Border.GestureRecognizers>
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
+                                        <Border
+                                            WidthRequest="46"
+                                            HeightRequest="46"
+                                            Padding="0"
+                                            BackgroundColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource Primary}}"
+                                            StrokeShape="RoundRectangle 14"
+                                            StrokeThickness="0">
+                                            <Label
+                                                FontFamily="{x:Static f:FluentUI.FontFamily}"
+                                                FontSize="20"
+                                                HorizontalOptions="Center"
+                                                Text="{Binding DeviceType, Converter={StaticResource DeviceTypeToGlyph}}"
+                                                TextColor="White"
+                                                VerticalOptions="Center" />
+                                        </Border>
+
+                                        <VerticalStackLayout
+                                            Grid.Column="1"
+                                            Spacing="2"
+                                            VerticalOptions="Center">
+                                            <Label
+                                                FontAttributes="Bold"
+                                                FontSize="16"
+                                                LineBreakMode="TailTruncation"
+                                                MaxLines="1"
+                                                Text="{Binding DeviceName}"
+                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                            <Label
+                                                FontSize="12"
+                                                Text="{Binding IpAddress}"
+                                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        </VerticalStackLayout>
+
+                                        <Label
+                                            Grid.Column="2"
+                                            FontSize="12"
+                                            Text="{Binding DeviceType, Converter={StaticResource DeviceTypeToText}}"
+                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                            VerticalOptions="Center" />
+                                        <Image
+                                            Grid.Column="3"
+                                            WidthRequest="16"
+                                            HeightRequest="16"
+                                            Margin="0,0,-6,0"
+                                            HorizontalOptions="End"
+                                            Source="{StaticResource IconChevronRight}"
+                                            VerticalOptions="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <!--  空状态  -->
+                    <Border
+                        Padding="20,22"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                        IsVisible="{Binding HasDevices, Converter={StaticResource InvertedBool}}"
+                        Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                        StrokeShape="RoundRectangle 18"
+                        StrokeThickness="1">
+                        <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
+                            <Image
+                                WidthRequest="34"
+                                HeightRequest="34"
+                                HorizontalOptions="Center"
+                                Source="{StaticResource IconPeople}" />
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="16"
+                                HorizontalTextAlignment="Center"
+                                Text="{loc:Tr 还没有发现设备}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            <Label
+                                FontSize="13"
+                                HorizontalTextAlignment="Center"
+                                Text="{loc:Tr 请确认对方也打开了 FileShare，并连接到同一个 Wi-Fi}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Button
+                                Margin="0,6,0,0"
+                                Padding="20,0"
+                                BackgroundColor="{StaticResource Primary}"
+                                Command="{Binding RefreshDevicesCommand}"
+                                CornerRadius="20"
+                                FontSize="14"
+                                HeightRequest="40"
+                                Text="{loc:Tr 重新扫描}"
+                                TextColor="White" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!--  传输任务  -->
+                    <Grid
+                        Padding="2,4,2,0"
+                        ColumnDefinitions="*,Auto"
+                        IsVisible="{Binding HasTransfers}">
+                        <Label
+                            FontAttributes="Bold"
+                            FontSize="19"
+                            Text="{loc:Tr 传输任务}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        <Label
+                            Grid.Column="1"
+                            FontSize="13"
+                            Text="{Binding TransferCountText}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                            VerticalOptions="Center" />
+                    </Grid>
+
+                    <VerticalStackLayout
+                        BindableLayout.ItemsSource="{Binding TransferTasks}"
+                        IsVisible="{Binding HasTransfers}"
+                        Spacing="10">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FileTransferViewModel">
+                                <Border
+                                    Padding="16,14"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                                    StrokeShape="RoundRectangle 18"
+                                    StrokeThickness="1">
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="10">
+                                        <VerticalStackLayout Spacing="4">
+                                            <Label
+                                                FontAttributes="Bold"
+                                                FontSize="15"
+                                                LineBreakMode="MiddleTruncation"
+                                                MaxLines="1"
+                                                Text="{Binding FileName}"
+                                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                            <HorizontalStackLayout Spacing="8">
+                                                <Label
+                                                    FontAttributes="Bold"
+                                                    FontSize="12"
+                                                    Text="{Binding DirectionText}"
+                                                    TextColor="{Binding Direction, Converter={StaticResource TransferDirectionToColor}}" />
+                                                <Label
+                                                    FontSize="12"
+                                                    Text="{Binding StatusText}"
+                                                    TextColor="{Binding Status, Converter={StaticResource StatusToColor}}" />
+                                                <Label
+                                                    FontSize="12"
+                                                    IsVisible="{Binding IsFileTransfer}"
+                                                    Text="{Binding FormattedTransferredSize}"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                <Label
+                                                    FontSize="12"
+                                                    IsVisible="{Binding IsFileTransfer}"
+                                                    Text="/"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                                <Label
+                                                    FontSize="12"
+                                                    IsVisible="{Binding IsFileTransfer}"
+                                                    Text="{Binding FormattedFileSize}"
+                                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                            </HorizontalStackLayout>
+                                            <Label
+                                                FontSize="12"
+                                                IsVisible="{Binding IsMessage}"
+                                                LineBreakMode="TailTruncation"
+                                                MaxLines="2"
+                                                Text="{Binding MessageText}"
+                                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        </VerticalStackLayout>
+
+                                        <Button
+                                            Grid.Column="1"
+                                            WidthRequest="34"
+                                            HeightRequest="34"
+                                            Padding="0"
+                                            BackgroundColor="Transparent"
+                                            Clicked="OnRemoveTransferClicked"
+                                            CommandParameter="{Binding .}"
+                                            ImageSource="{StaticResource IconClose}"
+                                            VerticalOptions="Start" />
+
+                                        <ProgressBar
+                                            Grid.Row="1"
+                                            Grid.ColumnSpan="2"
+                                            Progress="{Binding ProgressFraction}"
+                                            IsVisible="{Binding IsFileTransfer}"
+                                            ProgressColor="{StaticResource Primary}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <!--  手动连接（兜底方案）  -->
+                    <Border
+                        Padding="16"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                        StrokeShape="RoundRectangle 18"
+                        StrokeThickness="1">
+                        <VerticalStackLayout Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="15"
+                                    Text="{loc:Tr 连接其他设备}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label
+                                    Grid.Column="1"
+                                    FontSize="12"
+                                    Text="{loc:Tr 手动 IP}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                    VerticalOptions="Center" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Entry
+                                    ClearButtonVisibility="WhileEditing"
+                                    FontSize="14"
+                                    Placeholder="{loc:Tr 192.168.1.20 或 IP:端口}"
+                                    ReturnCommand="{Binding ConnectByAddressCommand}"
+                                    ReturnType="Go"
+                                    Text="{Binding ManualAddress}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Padding="16,0"
+                                    BackgroundColor="{StaticResource Primary}"
+                                    Command="{Binding ConnectByAddressCommand}"
+                                    CornerRadius="18"
+                                    FontSize="13"
+                                    HeightRequest="40"
+                                    Text="{loc:Tr 连接}"
+                                    TextColor="White" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Entry
+                                    FontSize="14"
+                                    Placeholder="{loc:Tr 网段，如 192.168.1.0/24}"
+                                    Text="{Binding SubnetCidr}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Padding="16,0"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}"
+                                    Command="{Binding ScanSubnetCommand}"
+                                    CornerRadius="18"
+                                    FontSize="13"
+                                    HeightRequest="40"
+                                    IsEnabled="{Binding IsNotSubnetScanning}"
+                                    Text="{loc:Tr 扫描}"
+                                    TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            </Grid>
+                            <ProgressBar
+                                Progress="{Binding SubnetScanProgress01}"
+                                IsVisible="{Binding IsSubnetScanning}"
+                                ProgressColor="{StaticResource Primary}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                </VerticalStackLayout>
+            </ScrollView>
+        </RefreshView>
     </Grid>
 </ContentPage>

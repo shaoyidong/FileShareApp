@@ -116,24 +116,40 @@ public static class LocalNetworkHelper
     private static List<(IPAddress Address, IPAddress Mask)> EnumerateIPv4Interfaces()
     {
         var resultRank = new List<(IPAddress Address, IPAddress Mask, int rank)>();
-        try
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
         {
-            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            if (nic.OperationalStatus != OperationalStatus.Up)
             {
-                if (nic.OperationalStatus != OperationalStatus.Up)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
-                {
-                    continue;
-                }
+            if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+            {
+                continue;
+            }
 
+            try
+            {
                 var props = nic.GetIPProperties();
                 // 有网关的网卡更可能是真实的、可达外网的物理网卡，优先选择
-                bool hasGateway = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork);
+                // Android 不支持枚举网关地址，按无网关处理
+                bool hasGateway = false;
+                try
+                {
+                    hasGateway = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork);
+                }
+                catch (PlatformNotSupportedException)
+                {
+                }
+
                 int rank = hasGateway ? 0 : 1;
+
+                // 蜂窝/移动数据网卡不是局域网接口：它的地址（运营商 10.x/100.x）对端不可达，
+                // 即使没有枚举到网关也必须排到 Wi-Fi/以太网之后，否则会把它当作本机地址公告出去。
+                if (IsCellularInterface(nic))
+                {
+                    rank = 2;
+                }
 
                 foreach (var unicast in props.UnicastAddresses)
                 {
@@ -156,10 +172,10 @@ public static class LocalNetworkHelper
                     resultRank.Add((unicast.Address, mask, rank));
                 }
             }
-        }
-        catch
-        {
-            // 某些受限平台（如部分 iOS/Android 版本）会抛异常，调用方按「无网卡信息」处理
+            catch
+            {
+                // 单块网卡枚举失败不影响其它网卡
+            }
         }
 
         return resultRank
@@ -198,6 +214,71 @@ public static class LocalNetworkHelper
     }
 
     /// <summary>
+    /// 获取本机首选 IPv4 地址：优先带网关的物理网卡，其次其它非链路本地地址，
+    /// 最后回退到 <see cref="Dns.GetHostEntry(string)"/> 与 127.0.0.1。
+    /// </summary>
+    /// <remarks>
+    /// 设备名/IP 会在启动时写入设备公告，必须稳定；这里复用
+    /// <see cref="GetIPv4Interfaces"/> 的缓存，避免多网卡环境下重复枚举造成长时间阻塞。
+    /// </remarks>
+    public static string GetPreferredIPv4Address()
+    {
+        var addresses = GetIPv4Interfaces().Select(item => item.Address).ToList();
+
+        var best = addresses.FirstOrDefault(address => !IsLinkLocal(address));
+        if (best is not null)
+        {
+            return best.ToString();
+        }
+
+        if (addresses.Count > 0)
+        {
+            return addresses[0].ToString();
+        }
+
+        // 回退：Dns 解析本机名（部分平台 NetworkInterface 枚举不到网卡）
+        try
+        {
+            var host = Dns.GetHostEntry(Dns.GetHostName());
+            foreach (var ip in host.AddressList)
+            {
+                if (ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
+                {
+                    return ip.ToString();
+                }
+            }
+        }
+        catch
+        {
+            // 忽略：下面统一回退到回环地址
+        }
+
+        return "127.0.0.1";
+    }
+
+    /// <summary>
+    /// 粗略判断是否为蜂窝/移动数据网卡。Android 上这类网卡通常命名为
+    /// <c>rmnet_data*</c> / <c>ccmni*</c> / <c>pdp*</c>，无法通过它直连局域网设备。
+    /// </summary>
+    private static bool IsCellularInterface(NetworkInterface nic)
+    {
+        var name = nic.Name ?? string.Empty;
+        return name.StartsWith("rmnet", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("ccmni", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("pdp", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("wwan", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("seth_", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("clat", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>169.254.x.x 是链路本地地址，通常不可达其它设备。</summary>
+    private static bool IsLinkLocal(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        return bytes.Length == 4 && bytes[0] == 169 && bytes[1] == 254;
+    }
+
+    /// <summary>
     /// 根据本机网卡推荐一个扫描网段，例如 <c>192.168.1.0/24</c>。
     /// 优先选择带网关的物理网卡。
     /// </summary>
@@ -220,8 +301,16 @@ public static class LocalNetworkHelper
                 }
 
                 var properties = nic.GetIPProperties();
-                var hasGateway = properties.GatewayAddresses
-                    .Any(gateway => gateway.Address.AddressFamily == AddressFamily.InterNetwork);
+                bool hasGateway = false;
+                try
+                {
+                    hasGateway = properties.GatewayAddresses
+                        .Any(gateway => gateway.Address.AddressFamily == AddressFamily.InterNetwork);
+                }
+                catch (PlatformNotSupportedException)
+                {
+                    // Android 等平台不支持枚举网关，按无网关处理
+                }
 
                 foreach (var unicast in properties.UnicastAddresses)
                 {

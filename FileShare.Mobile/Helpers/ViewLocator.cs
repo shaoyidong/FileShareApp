@@ -33,6 +33,8 @@ public class ViewLocator
         {
             MainPageViewModel => _serviceProvider.GetRequiredService<MainPage>(),
             HistoryViewModel => _serviceProvider.GetRequiredService<HistoryPage>(),
+            SettingsViewModel => _serviceProvider.GetRequiredService<SettingsPage>(),
+            AboutViewModel => _serviceProvider.GetRequiredService<AboutPage>(),
             AppListViewModel => _serviceProvider.GetRequiredService<AppListPage>(),
             _ => throw new InvalidOperationException($"No view for {viewModel.GetType().Name}")
         };
@@ -63,6 +65,8 @@ public class ViewLocator
         {
             nameof(MainPageViewModel) => typeof(MainPage),
             nameof(HistoryViewModel) => typeof(HistoryPage),
+            nameof(SettingsViewModel) => typeof(SettingsPage),
+            nameof(AboutViewModel) => typeof(AboutPage),
             nameof(AppListViewModel) => typeof(AppListPage),
             _ => throw new InvalidOperationException($"No view registered for {viewModelType.Name}")
         };

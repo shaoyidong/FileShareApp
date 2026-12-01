@@ -86,6 +86,14 @@ namespace FileShare.Desktop.ViewModels
         [ObservableProperty]
         public partial string StatusMessage { get; set; } = Loc.Get("准备就绪");
 
+        /// <summary>
+        /// 文件传输服务是否已成功启动。
+        /// 启动失败（端口被系统保留 / 被占用）时进程仍会停留在界面上，
+        /// 此时「关闭窗口隐藏到托盘」只会留下一个收不了文件的隐形进程，
+        /// 所以关闭窗口需要直接退出而不是隐藏。
+        /// </summary>
+        public bool IsServiceRunning { get; private set; }
+
         private DeviceItemViewModel? _selectedItem;
 
         public DeviceItemViewModel? SelectedItem
@@ -225,6 +233,7 @@ namespace FileShare.Desktop.ViewModels
             if (_localSendHost is not null)
             {
                 _localSendHost.PeerDiscovered += OnLocalSendPeerDiscovered;
+                _localSendHost.PeerLost += OnLocalSendPeerLost;
                 foreach (var peer in _localSendHost.Peers)
                 {
                     RegisterLocalSendPeer(peer);
@@ -324,15 +333,28 @@ namespace FileShare.Desktop.ViewModels
             try
             {
                 await _serviceManager.StartServicesAsync();
+                IsServiceRunning = true;
                 StatusMessage = Loc.Get("准备就绪");
                 _logger.LogInformation("服务启动成功");
             }
             catch (Exception ex)
             {
+                IsServiceRunning = false;
                 // 端口被占用是最常见的启动失败原因（另一实例已在运行 / 端口被其它程序占用）
-                StatusMessage = ex is System.Net.Sockets.SocketException
-                    ? Loc.F("启动服务失败：端口被占用（{0}）。请关闭另一个实例，或在设置里换一个端口。", _settingsService.Current.TransferPort)
-                    : Loc.F("启动服务失败: {0}", ex.Message);
+                // 注意 AccessDenied(10013) 与 AddressAlreadyInUse(10048) 是两回事：
+                // 前者通常是端口落进了 WSL / Docker / Hyper-V 的动态保留段（netsh excludedportrange），
+                // 提示用户“关闭另一个实例”完全无效，必须换端口。
+                if (ex is System.Net.Sockets.SocketException socketEx)
+                {
+                    StatusMessage = socketEx.SocketErrorCode == System.Net.Sockets.SocketError.AccessDenied
+                        ? Loc.F("启动服务失败：端口 {0} 被系统保留（常见于 WSL/Docker/Hyper-V），请在设置里换一个端口（例如 5330）后重启。", _settingsService.Current.TransferPort)
+                        : Loc.F("启动服务失败：端口被占用（{0}）。请关闭另一个实例，或在设置里换一个端口。", _settingsService.Current.TransferPort);
+                }
+                else
+                {
+                    StatusMessage = Loc.F("启动服务失败: {0}", ex.Message);
+                }
+
                 _logger.LogError(ex, "启动服务失败");
             }
         }
@@ -1715,6 +1737,21 @@ namespace FileShare.Desktop.ViewModels
             RunOnUiThread(() => RegisterLocalSendPeer(peer));
         }
 
+        /// <summary>LocalSend 设备长时间不再宣告，从设备列表移除。</summary>
+        private void OnLocalSendPeerLost(string deviceId)
+        {
+            RunOnUiThread(() =>
+            {
+                _localSendPeers.Remove(deviceId);
+                var item = Devices.FirstOrDefault(d => d.DeviceId == deviceId);
+                if (item is not null)
+                {
+                    Devices.Remove(item);
+                    _logger.LogInformation("LocalSend 设备已离线: {DeviceId}", deviceId);
+                }
+            });
+        }
+
         /// <summary>把 LocalSend 设备并入设备列表（已存在则忽略）。</summary>
         private void RegisterLocalSendPeer(LocalSendPeer peer)
         {
@@ -2041,6 +2078,7 @@ namespace FileShare.Desktop.ViewModels
             _settingsService.Changed -= OnSettingsChanged;
             Loc.LanguageChanged -= OnLanguageChanged;
             _localSendHost?.PeerDiscovered -= OnLocalSendPeerDiscovered;
+            _localSendHost?.PeerLost -= OnLocalSendPeerLost;
             _serviceManager.OnFirstUseTrusted -= OnFirstUseTrusted;
             _serviceManager.OnFingerprintMismatch -= OnFingerprintMismatch;
             _serviceManager.Dispose();

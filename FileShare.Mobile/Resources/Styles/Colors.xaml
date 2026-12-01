@@ -35,6 +35,25 @@
     <Color x:Key="Gray900">#212121</Color>
     <Color x:Key="Gray950">#141414</Color>
 
+    <!-- 移动端页面配色（浅色 / 深色） -->
+    <Color x:Key="PageBackgroundLight">#F5F4FA</Color>
+    <Color x:Key="PageBackgroundDark">#121216</Color>
+    <Color x:Key="CardBackgroundLight">#FFFFFF</Color>
+    <Color x:Key="CardBackgroundDark">#1E1E25</Color>
+    <Color x:Key="CardBorderLight">#ECEAF5</Color>
+    <Color x:Key="CardBorderDark">#2C2C36</Color>
+    <Color x:Key="PrimaryTintLight">#EFEBFF</Color>
+    <Color x:Key="PrimaryTintDark">#2A2350</Color>
+    <Color x:Key="TextPrimaryLight">#1B1B22</Color>
+    <Color x:Key="TextPrimaryDark">#F2F2F6</Color>
+    <Color x:Key="TextSecondaryLight">#6E6E7A</Color>
+    <Color x:Key="TextSecondaryDark">#A6A6B4</Color>
+    <Color x:Key="SuccessColor">#2E9E5B</Color>
+    <Color x:Key="SuccessColorDark">#6ED39A</Color>
+    <Color x:Key="WarningColor">#E08A00</Color>
+    <Color x:Key="ErrorColor">#D93A3A</Color>
+    <Color x:Key="ErrorColorDark">#FF8A8A</Color>
+
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
     <SolidColorBrush x:Key="TertiaryBrush" Color="{StaticResource Tertiary}"/>

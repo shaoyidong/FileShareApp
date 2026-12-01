@@ -1,5 +1,6 @@
 using FileShare.Core.Common;
 using FileShare.Core.Models;
+using FileShare.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Diagnostics;
@@ -18,7 +19,7 @@ public sealed class DeviceProbeService : IDeviceProbeService, IBatchDeviceProbeS
     private const string DiscoveryMessage = "FileShareDiscovery";
     private const int DefaultUdpDiscoveryPort = 5236;
     private const int DefaultUdpMulticastPort = 53317;
-    private const int DefaultTransferPort = 5237;
+    private const int DefaultTransferPort = AppSettings.DefaultTransferPort;
 
     private static readonly int[] ProbeUdpPorts = { DefaultUdpDiscoveryPort, DefaultUdpMulticastPort };
 

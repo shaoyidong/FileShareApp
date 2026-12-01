@@ -45,15 +45,12 @@ namespace FileShare.Mobile.Helpers
                 }
             }
 
-            switch (param)
+            return param switch
             {
-                case "isImage":
-                    return false;
-                case "isIcon":
-                    return true;
-                default:
-                    return FluentUI.document_24_regular;
-            }
+                "isImage" => false,
+                "isIcon" => true,
+                _ => FluentUI.document_24_regular,
+            };
         }
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

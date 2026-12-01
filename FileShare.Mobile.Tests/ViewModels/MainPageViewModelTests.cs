@@ -17,7 +17,6 @@ namespace FileShare.Mobile.Tests.ViewModels
         private readonly Mock<IFileShareServiceManager> _mockServiceManager;
     private readonly Mock<IAlertService> _mockAlertService;
     private readonly Mock<IFileTransferForegroundService> _mockForegroundService;
-    private readonly Mock<IPlatformDirectoryService> _mockDirectoryService;
     private readonly Mock<IPickerService> _mockFilePickerService;
     private readonly Mock<IAppManagementService> _mockAppManagementService;
     private readonly Mock<IAppSettingsService> _mockSettingsService;
@@ -34,7 +33,6 @@ namespace FileShare.Mobile.Tests.ViewModels
             _mockServiceManager = new Mock<IFileShareServiceManager>();
             _mockAlertService = new Mock<IAlertService>();
             _mockForegroundService = new Mock<IFileTransferForegroundService>();
-            _mockDirectoryService = new Mock<IPlatformDirectoryService>();
             _mockFilePickerService = new Mock<IPickerService>();
             _mockAppManagementService = new Mock<IAppManagementService>();
             _mockSettingsService = new Mock<IAppSettingsService>();
@@ -63,7 +61,6 @@ namespace FileShare.Mobile.Tests.ViewModels
 
             // 创建ViewModel实例
             _viewModel = new MainPageViewModel(
-                _mockDirectoryService.Object,
                 _mockServiceManager.Object,
                 _mockForegroundService.Object,
                 _mockAlertService.Object,

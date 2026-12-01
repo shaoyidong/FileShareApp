@@ -1,0 +1,440 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FileShare.Mobile.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:loc="clr-namespace:FileShare.Mobile.Localization"
+    xmlns:vm="clr-namespace:FileShare.Mobile.ViewModels"
+    x:DataType="vm:SettingsViewModel"
+    Shell.NavBarIsVisible="False"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackgroundLight}, Dark={StaticResource PageBackgroundDark}}">
+
+    <Grid RowDefinitions="Auto,*">
+
+        <Grid Grid.Row="0" Padding="20,14,20,6">
+            <Label
+                FontAttributes="Bold"
+                FontSize="28"
+                LineHeight="1.3"
+                Padding="0,2,0,4"
+                Text="{loc:Tr 设置}"
+                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Padding="20,8,20,28" Spacing="16">
+
+                <!--  本机  -->
+                <Label
+                    Margin="2,4,0,0"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    Text="{loc:Tr 本机}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="14">
+                        <VerticalStackLayout Spacing="6">
+                            <Label
+                                FontSize="14"
+                                Text="{loc:Tr 设备名称}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            <Entry
+                                FontSize="15"
+                                MaxLength="64"
+                                Placeholder="{loc:Tr 其他设备看到的本机名称}"
+                                Text="{Binding DeviceName}" />
+                        </VerticalStackLayout>
+
+                        <BoxView
+                            HeightRequest="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <VerticalStackLayout Spacing="4">
+                                <Label
+                                    FontSize="15"
+                                    Text="{loc:Tr 接收文件保存位置}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label
+                                    FontSize="12"
+                                    LineBreakMode="TailTruncation"
+                                    MaxLines="2"
+                                    Text="{Binding SaveDirectoryDisplay}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </VerticalStackLayout>
+                            <Button
+                                Grid.Column="1"
+                                Padding="16,0"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}"
+                                Command="{Binding ChooseSaveDirectoryCommand}"
+                                CornerRadius="18"
+                                FontSize="13"
+                                HeightRequest="38"
+                                Text="{loc:Tr 选择}"
+                                TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                                VerticalOptions="Center" />
+                        </Grid>
+                        <Button
+                            Padding="0"
+                            BackgroundColor="Transparent"
+                            Command="{Binding ResetSaveDirectoryCommand}"
+                            FontSize="13"
+                            HorizontalOptions="Start"
+                            Text="{loc:Tr 恢复为按文件类型自动归类}"
+                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!--  传输  -->
+                <Label
+                    Margin="2,4,0,0"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    Text="{loc:Tr 传输}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="14">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <VerticalStackLayout Spacing="3">
+                                <Label
+                                    FontSize="15"
+                                    Text="{loc:Tr 加密传输}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label
+                                    FontSize="12"
+                                    Text="{loc:Tr TLS 自签名证书 + 指纹校验（TOFU）}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </VerticalStackLayout>
+                            <Switch
+                                Grid.Column="1"
+                                IsToggled="{Binding TlsEnabled}"
+                                OnColor="{StaticResource Primary}" />
+                        </Grid>
+
+                        <BoxView
+                            HeightRequest="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <Label
+                                FontSize="15"
+                                Text="{loc:Tr 同名文件}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                VerticalOptions="Center" />
+                            <Picker
+                                Grid.Column="1"
+                                WidthRequest="150"
+                                FontSize="14"
+                                ItemsSource="{Binding ConflictPolicies}"
+                                SelectedIndex="{Binding ConflictPolicyIndex}" />
+                        </Grid>
+
+                        <BoxView
+                            HeightRequest="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+
+                        <VerticalStackLayout Spacing="6">
+                            <Label
+                                FontSize="15"
+                                Text="{loc:Tr 发送限速（KB/s）}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            <Entry
+                                FontSize="15"
+                                Keyboard="Numeric"
+                                Placeholder="{loc:Tr 0 表示不限速}"
+                                Text="{Binding UploadLimitText}" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!--  设备发现  -->
+                <Label
+                    Margin="2,4,0,0"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    Text="{loc:Tr 设备发现}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                <Border
+                    Padding="16,6"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="0">
+                        <Grid ColumnDefinitions="*,Auto" Padding="0,10">
+                            <Label
+                                FontSize="15"
+                                Text="{loc:Tr mDNS 发现}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                VerticalOptions="Center" />
+                            <Switch
+                                Grid.Column="1"
+                                IsToggled="{Binding EnableMdns}"
+                                OnColor="{StaticResource Primary}" />
+                        </Grid>
+                        <BoxView
+                            HeightRequest="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+                        <Grid ColumnDefinitions="*,Auto" Padding="0,10">
+                            <Label
+                                FontSize="15"
+                                Text="{loc:Tr UDP 组播发现}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                VerticalOptions="Center" />
+                            <Switch
+                                Grid.Column="1"
+                                IsToggled="{Binding EnableMulticast}"
+                                OnColor="{StaticResource Primary}" />
+                        </Grid>
+                        <BoxView
+                            HeightRequest="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+                        <Grid ColumnDefinitions="*,Auto" Padding="0,10">
+                            <Label
+                                FontSize="15"
+                                Text="{loc:Tr UDP 广播发现}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                VerticalOptions="Center" />
+                            <Switch
+                                Grid.Column="1"
+                                IsToggled="{Binding EnableBroadcast}"
+                                OnColor="{StaticResource Primary}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!--  互通  -->
+                <Label
+                    Margin="2,4,0,0"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    Text="{loc:Tr 互通}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <VerticalStackLayout Spacing="14">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <VerticalStackLayout Spacing="3">
+                                <Label
+                                    FontSize="15"
+                                    Text="{loc:Tr 与 LocalSend 互传}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label
+                                    FontSize="12"
+                                    Text="{loc:Tr 接收官方 LocalSend 客户端发来的文件，也可在设备列表中向它们发送}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </VerticalStackLayout>
+                            <Switch
+                                Grid.Column="1"
+                                IsToggled="{Binding LocalSendEnabled}"
+                                OnColor="{StaticResource Primary}" />
+                        </Grid>
+
+                        <BoxView
+                            HeightRequest="1"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}" />
+
+                        <VerticalStackLayout Spacing="6">
+                            <Label
+                                FontSize="15"
+                                Text="{loc:Tr LocalSend 端口}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            <Entry
+                                FontSize="15"
+                                Keyboard="Numeric"
+                                Placeholder="53317"
+                                Text="{Binding LocalSendPortText}" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!--  外观  -->
+                <Label
+                    Margin="2,4,0,0"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    Text="{loc:Tr 外观}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <Label
+                            FontSize="15"
+                            Text="{loc:Tr 主题}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                            VerticalOptions="Center" />
+                        <Picker
+                            Grid.Column="1"
+                            WidthRequest="150"
+                            FontSize="14"
+                            ItemsSource="{Binding ThemeOptions}"
+                            SelectedIndex="{Binding ThemeIndex}" />
+                    </Grid>
+                </Border>
+
+                <!--  语言  -->
+                <Label
+                    Margin="2,4,0,0"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    Text="{loc:Tr 语言}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <Label
+                            FontSize="15"
+                            Text="{loc:Tr 界面语言}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                            VerticalOptions="Center" />
+                        <Picker
+                            Grid.Column="1"
+                            WidthRequest="150"
+                            FontSize="14"
+                            ItemsSource="{Binding LanguageOptions}"
+                            SelectedIndex="{Binding LanguageIndex}" />
+                    </Grid>
+                </Border>
+
+                <!--  安全  -->
+                <Label
+                    Margin="2,4,0,0"
+                    FontAttributes="Bold"
+                    FontSize="14"
+                    Text="{loc:Tr 安全}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ClearTrustedDevicesCommand}" />
+                    </Border.GestureRecognizers>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="3">
+                            <Label
+                                FontSize="15"
+                                Text="{loc:Tr 清除信任记录}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            <Label
+                                FontSize="12"
+                                Text="{loc:Tr 清除后，下次连接会重新校验证书指纹}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        </VerticalStackLayout>
+                        <Image
+                            Grid.Column="1"
+                            WidthRequest="18"
+                            HeightRequest="18"
+                            Source="{StaticResource IconChevronRight}"
+                            VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
+                <!--  日志  -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding ExportLogsCommand}" />
+                    </Border.GestureRecognizers>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="3">
+                            <Label
+                                FontSize="15"
+                                Text="{loc:Tr 导出日志}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            <Label
+                                FontSize="12"
+                                Text="{loc:Tr 日志位于应用私有目录，导出后可保存到「下载」或分享}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        </VerticalStackLayout>
+                        <Image
+                            Grid.Column="1"
+                            WidthRequest="18"
+                            HeightRequest="18"
+                            Source="{StaticResource IconChevronRight}"
+                            VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
+                <!--  关于  -->
+                <Border
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                    StrokeShape="RoundRectangle 18"
+                    StrokeThickness="1">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding OpenAboutCommand}" />
+                    </Border.GestureRecognizers>
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <Image
+                            WidthRequest="42"
+                            HeightRequest="42"
+                            Source="logo.png" />
+                        <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center">
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="15"
+                                Text="{loc:Tr 关于 FileShare}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            <Label
+                                FontSize="12"
+                                Text="{Binding VersionText}"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        </VerticalStackLayout>
+                        <Image
+                            Grid.Column="2"
+                            WidthRequest="18"
+                            HeightRequest="18"
+                            Source="{StaticResource IconChevronRight}"
+                            VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
+                <Button
+                    Margin="0,6,0,0"
+                    BackgroundColor="{StaticResource Primary}"
+                    Command="{Binding SaveCommand}"
+                    CornerRadius="24"
+                    FontSize="16"
+                    HeightRequest="50"
+                    IsEnabled="{Binding IsBusy, Converter={StaticResource InvertedBool}}"
+                    Text="{loc:Tr 保存设置}"
+                    TextColor="White" />
+                <Label
+                    FontSize="12"
+                    HorizontalTextAlignment="Center"
+                    Text="{loc:Tr 设备名称、加密与发现方式的修改将在重启应用后生效}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

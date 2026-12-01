@@ -6,6 +6,7 @@ using Android.Runtime;
 using AndroidX.Core.App;
 using FileShare.Core.Models;
 using FileShare.Core.Services;
+using FileShare.Mobile.Localization;
 using FileShare.Mobile.Services;
 using System;
 using System.Collections.Generic;
@@ -22,8 +23,8 @@ public class AndroidDataSyncForegroundService : Service
 {
     private const int NOTIFICATION_ID = 1001;
     private const string CHANNEL_ID = "FileTransferServiceChannel";
-    private const string CHANNEL_NAME = "文件传输服务";
-    private const string CHANNEL_DESCRIPTION = "用于在后台保持文件传输活跃";
+    private static readonly string CHANNEL_NAME = L.Get("文件传输服务");
+    private static readonly string CHANNEL_DESCRIPTION = L.Get("用于在后台保持文件传输活跃");
     
     private IBinder? _binder;
     private bool _isRunning;
@@ -83,7 +84,8 @@ public class AndroidDataSyncForegroundService : Service
         if (!_isRunning)
         {
             _isRunning = true;
-            StartForeground(NOTIFICATION_ID, CreateNotification("文件传输服务", "正在等待传输任务"));
+            StartForeground(NOTIFICATION_ID, CreateNotification(
+                L.Get("文件传输服务"), L.Get("正在等待传输任务")));
         }
 
         return StartCommandResult.Sticky;
@@ -135,7 +137,7 @@ public class AndroidDataSyncForegroundService : Service
     {
         try
         {
-            UpdateNotification(info);
+            UpdateNotification(info,message);
         }
         catch (Exception)
         {
@@ -226,8 +228,8 @@ public class AndroidDataSyncForegroundService : Service
     //    }
     //}
 
-    private void RemoveCompletedTask(string transferId)
-    {
+    //private void RemoveCompletedTask(string transferId)
+    //{
         // 这里可以根据transferId移除对应的任务
         // 简化实现，仅在所有任务完成时停止服务
         //if (_transferTasks.TrueForAll(t => t.TransferTask.IsCompleted))
@@ -235,7 +237,7 @@ public class AndroidDataSyncForegroundService : Service
         //    _transferTasks.Clear();
         //    StopSelf();
         //}
-    }
+    //}
 
     [System.Runtime.Versioning.SupportedOSPlatform("android26.0")]
     private void CreateNotificationChannel()
@@ -303,18 +305,18 @@ public class AndroidDataSyncForegroundService : Service
 
     private void UpdateNotification(FileTransferInfo info, string? defaultMessage = null)
     {
-        string title = "文件传输服务";
-        string message = defaultMessage ?? "正在传输文件...";
+        string title = L.Get("文件传输服务");
+        string message = defaultMessage ?? L.Get("正在传输文件...");
 
         if (info != null)
         {
             if (info.Status == TransferStatus.Completed)
             {
-                message = $"{info.FileName} - 传输完成";
+                message = L.F("{0} - 传输完成", info.FileName);
             }
             else if (info.Status == TransferStatus.Failed)
             {
-                message = $"{info.FileName} - 传输失败";
+                message = L.F("{0} - 传输失败", info.FileName);
             }
             else
             {

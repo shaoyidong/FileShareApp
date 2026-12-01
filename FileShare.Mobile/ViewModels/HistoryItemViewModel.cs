@@ -1,5 +1,6 @@
 using FileShare.Core.Models;
 using FileShare.Core.Models.Entities;
+using FileShare.Mobile.Localization;
 using System.IO;
 
 namespace FileShare.Mobile.ViewModels;
@@ -66,6 +67,9 @@ public sealed class HistoryItemViewModel
 
     /// <summary>卡片主标题：文本消息显示正文预览，文件记录显示文件名。</summary>
     public string DisplayTitle => IsMessage ? MessagePreview : FileName;
+
+    /// <summary>发送者文案（随界面语言变化）。</summary>
+    public string SenderText => L.F("来自 {0}", SenderDeviceName ?? string.Empty);
 
     /// <summary>是否有可打开的本地文件。</summary>
     public bool HasFile => !IsMessage && ResolveLocalFile() is not null;

@@ -41,6 +41,12 @@ namespace FileShare.Mobile.Models
 
         public string FormattedApkSize => FormatFileSize(ApkSize);
 
+        /// <summary>列表显示的体积文案（随界面语言变化）。</summary>
+        public string ApkSizeText => Localization.L.F("大小: {0}", FormattedApkSize);
+
+        /// <summary>列表显示的版本文案（随界面语言变化）。</summary>
+        public string VersionText => Localization.L.F("版本: {0}", VersionName);
+
         private string FormatFileSize(long size)
         {
             string[] suffixes = { "B", "KB", "MB", "GB", "TB" };

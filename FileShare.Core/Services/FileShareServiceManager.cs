@@ -7,9 +7,6 @@ using FileShare.Core.Network.Mdns;
 using FileShare.Core.Network.Tls;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 
 namespace FileShare.Core.Services;
 
@@ -78,7 +75,7 @@ public class FileShareServiceManager : IFileShareServiceManager
     public FileShareServiceManager(
         IPlatformDirectoryService directoryService,
         IDatabaseService databaseService,
-        string deviceName, DeviceType deviceType, int transferPort = 5237,
+        string deviceName, DeviceType deviceType, int transferPort = AppSettings.DefaultTransferPort,
         DiscoveryOptions? discoveryOptions = null,
         bool tlsEnabled = false,
         ILoggerFactory? loggerFactory = null,
@@ -101,7 +98,7 @@ public class FileShareServiceManager : IFileShareServiceManager
             DeviceName = deviceName,
             DeviceType = deviceType,
             Port = transferPort,
-            IpAddress = GetLocalIpAddress(),
+            IpAddress = LocalNetworkHelper.GetPreferredIPv4Address(),
             SupportsTls = tlsEnabled
         };
 
@@ -156,8 +153,10 @@ public class FileShareServiceManager : IFileShareServiceManager
         {
             var isReceive = info.Direction == TransferDirection.Receive;
             var peerId = isReceive ? info.SenderId : info.ReceiverId;
-            var peerName = _discoveryService.GetDiscoveredDevices()?
-                .FirstOrDefault(device => device.DeviceId == peerId)?.DeviceName;
+            // 对端请求里声明的设备名最可靠（不依赖 mDNS 是否发现成功），否则回退到发现列表
+            var peerName = (isReceive ? info.SenderDeviceName : null)
+                ?? _discoveryService.GetDiscoveredDevices()?
+                    .FirstOrDefault(device => device.DeviceId == peerId)?.DeviceName;
 
             // 接收记录用实际落盘的文件名（可能被重命名为 "xxx (1).ext"）；
             // 文本消息没有文件，FileName 只是摘要
@@ -216,71 +215,6 @@ public class FileShareServiceManager : IFileShareServiceManager
         {
             _logger.LogWarning(ex, "写入传输历史失败: {File}", info.FileName);
         }
-    }
-
-    /// <summary>
-    /// 获取本地IP地址（多网卡支持：优先选择有网关的物理网卡 IPv4 地址）
-    /// </summary>
-    private string GetLocalIpAddress()
-    {
-        var candidates = new List<(IPAddress Address, int Rank)>();
-
-        try
-        {
-            // 优先使用 NetworkInterface 枚举（比 Dns.GetHostEntry 更可靠，可识别多网卡/虚拟网卡）
-            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (nic.OperationalStatus != OperationalStatus.Up) continue;
-                if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-                if (nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;                
-
-                var props = nic.GetIPProperties();
-                // 有网关的网卡更可能是真实的、可达外网的物理网卡，优先选择
-                bool hasGateway = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork);
-                int rank = hasGateway ? 0 : 1;
-
-                foreach (var addr in props.UnicastAddresses)
-                {
-                    if (addr.Address.AddressFamily == AddressFamily.InterNetwork
-                        && !IPAddress.IsLoopback(addr.Address))
-                    {
-                        candidates.Add((addr.Address, rank));
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "枚举本地IP地址失败");
-        }
-
-        if (candidates.Count == 0)
-        {
-            // 回退：使用 Dns.GetHostEntry
-            try
-            {
-                var host = Dns.GetHostEntry(Dns.GetHostName());
-                foreach (var ip in host.AddressList)
-                {
-                    if (ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
-                    {
-                        _logger.LogWarning("NetworkInterface 枚举无结果，回退到 Dns.GetHostEntry: {Ip}", ip);
-                        return ip.ToString();
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Dns.GetHostEntry 获取本地IP失败");
-            }
-
-            _logger.LogWarning("未找到可用的本地IPv4地址，回退到 127.0.0.1");
-            return "127.0.0.1";
-        }
-
-        var best = candidates.OrderBy(c => c.Rank).First().Address;
-        _logger.LogDebug("选择本地IP: {Ip} (共 {Count} 个候选)", best, candidates.Count);
-        return best.ToString();
     }
 
     /// <summary>
@@ -542,7 +476,7 @@ public class FileShareServiceManager : IFileShareServiceManager
         cancellationToken.ThrowIfCancellationRequested();
 
         return await _fileTransferService
-            .SendTextMessageAsync(text, targetDevice, _localDevice.DeviceId)
+            .SendTextMessageAsync(text, targetDevice, _localDevice.DeviceId, _localDevice.DeviceName)
             .ConfigureAwait(false);
     }
 

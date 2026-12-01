@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using FileShare.Desktop.Services;
+using FileShare.Desktop.ViewModels;
 using System;
 using System.ComponentModel;
 using System.Linq;
@@ -101,6 +102,13 @@ public partial class MainWindow : Window
 
         // 托盘「退出」会先把 IsExiting 置位，此时必须真正关闭
         if (_trayService.IsExiting)
+        {
+            return;
+        }
+
+        // 服务没启动成功（端口被系统保留 / 被占用）时，隐藏到托盘只会留下一个
+        // 无法接收文件的隐形进程，用户会以为程序已经退出。此时关闭窗口应当真正退出。
+        if (DataContext is MainViewModel { IsServiceRunning: false })
         {
             return;
         }

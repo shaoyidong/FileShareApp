@@ -48,22 +48,34 @@ public sealed class LocalSendTrustStore
 
     /// <summary>
     /// 用 TOFU 规则校验对端指纹。
+    /// <para>
+    /// 同一个 <c>ip:port</c> 上出现新指纹时（例如对方从官方 LocalSend 换成 FileShare、
+    /// 重装系统或重新生成证书），按官方 LocalSend 的做法以「声明且握手验证过的指纹」作为新身份
+    /// 重新记录，而不是永久拒绝——否则用户只能手工清除信任记录才能恢复互通。
+    /// </para>
     /// </summary>
     /// <param name="endpoint">对端 <c>ip:port</c>（信任库的 key）。</param>
     /// <param name="fingerprint">本次握手中实际看到的证书指纹。</param>
-    /// <returns>是否可信、是否首次记录。</returns>
-    public (bool Trusted, bool FirstSeen) Verify(string endpoint, string fingerprint)
+    /// <returns>是否可信、是否首次记录、是否发生了身份变化。</returns>
+    public (bool Trusted, bool FirstSeen, bool Changed) Verify(string endpoint, string fingerprint)
     {
         lock (_gate)
         {
             if (_pins.TryGetValue(endpoint, out var known))
             {
-                return (string.Equals(known, fingerprint, StringComparison.OrdinalIgnoreCase), false);
+                if (string.Equals(known, fingerprint, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, false, false);
+                }
+
+                _pins[endpoint] = fingerprint;
+                Save();
+                return (true, false, true);
             }
 
             _pins[endpoint] = fingerprint;
             Save();
-            return (true, true);
+            return (true, true, false);
         }
     }
 

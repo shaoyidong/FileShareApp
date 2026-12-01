@@ -3,7 +3,9 @@ using UIKit;
 using FileShare.Mobile.Services;
 using System;
 
+#pragma warning disable IDE0130 // 命名空间与文件夹结构不匹配
 namespace FileShare.Mobile;
+#pragma warning restore IDE0130 // 命名空间与文件夹结构不匹配
 
 [Register("AppDelegate")]
 public class AppDelegate : MauiUIApplicationDelegate

@@ -22,7 +22,7 @@ public class AppSettingsTests
         settings.Normalize();
 
         Assert.Equal(Environment.MachineName, settings.DeviceName);
-        Assert.Equal(5237, settings.TransferPort);
+        Assert.Equal(AppSettings.DefaultTransferPort, settings.TransferPort);
         Assert.Null(settings.SaveDirectory);
         Assert.Equal(new[] { "a", "b" }, settings.FavoriteDeviceIds);
     }
@@ -119,8 +119,35 @@ public class AppSettingsTests
 
             var service = new JsonAppSettingsService(path);
 
-            Assert.Equal(5237, service.Current.TransferPort);
+            Assert.Equal(AppSettings.DefaultTransferPort, service.Current.TransferPort);
             Assert.False(service.Reload());
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void JsonAppSettingsService_MigratesLegacyDefaultPort()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "fileshare-settings-tests", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "settings.json");
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            // 旧版本默认端口 5237 在 Windows 上常被 WSL/Hyper-V 保留段占用
+            File.WriteAllText(path, "{\"TransferPort\":5237}");
+
+            var service = new JsonAppSettingsService(path);
+
+            Assert.Equal(AppSettings.DefaultTransferPort, service.Current.TransferPort);
+            // 迁移结果应已落盘，下次启动不会再走一遍
+            Assert.Contains(AppSettings.DefaultTransferPort.ToString(), File.ReadAllText(path));
         }
         finally
         {
