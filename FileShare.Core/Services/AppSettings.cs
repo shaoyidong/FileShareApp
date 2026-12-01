@@ -9,6 +9,18 @@ namespace FileShare.Core.Services;
 /// </summary>
 public sealed class AppSettings
 {
+    /// <summary>默认文件传输端口。</summary>
+    /// <remarks>
+    /// 不能再用 5237：Windows 上 WSL / Docker / Hyper-V 会把 5228–5327 段登记为
+    /// TCP 保留端口（netsh interface ipv4 show excludedportrange），程序 Bind 该段
+    /// 会以 SocketException(10013 AccessDenied) 失败，且提示“端口被占用”会误导用户。
+    /// 5330 不在常见保留段内，也与 LocalSend(53317)、广播(5236)错开。
+    /// </remarks>
+    public const int DefaultTransferPort = 5330;
+
+    /// <summary>历史默认端口（仅用于旧配置自动迁移）。</summary>
+    public const int LegacyDefaultTransferPort = 5237;
+
     /// <summary>本机显示名称，默认取计算机名。</summary>
     public string DeviceName { get; set; } = Environment.MachineName;
 
@@ -16,7 +28,7 @@ public sealed class AppSettings
     public DeviceType DeviceType { get; set; } = DeviceType.Desktop;
 
     /// <summary>文件传输监听端口。</summary>
-    public int TransferPort { get; set; } = 5237;
+    public int TransferPort { get; set; } = DefaultTransferPort;
 
     /// <summary>是否启用 TLS 加密传输。</summary>
     public bool TlsEnabled { get; set; } = true;
@@ -38,8 +50,9 @@ public sealed class AppSettings
     /// <summary>接收同名文件时的处理策略（默认自动重命名，绝不静默覆盖）。</summary>
     public FileNameConflictPolicy ConflictPolicy { get; set; } = FileNameConflictPolicy.Rename;
 
-    // 纯 UI 设置（Language / MinimizeToTray / CloseToTray）已移到 Desktop 的
-    // DesktopUiPreferences（desktop-ui.json），Core 只保留与传输/发现相关的跨平台配置。
+    // 纯 UI 设置（Language / MinimizeToTray / CloseToTray）已移到各 UI 层：
+    // Desktop 的 DesktopUiPreferences、Mobile 的 UiLanguagePreference，
+    // Core 只保留与传输/发现相关的跨平台配置。
 
     /// <summary>是否启用 mDNS 发现。</summary>
     public bool EnableMdns { get; set; } = true;
@@ -163,7 +176,7 @@ public sealed class AppSettings
 
         if (TransferPort is < 1024 or > 65535)
         {
-            TransferPort = 5237;
+            TransferPort = DefaultTransferPort;
         }
 
         if (!Enum.IsDefined(DeviceType))

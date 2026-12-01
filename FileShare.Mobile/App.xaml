@@ -11,6 +11,14 @@
 				<ResourceDictionary Source="Resources/Styles/Styles.xaml" />
 				<ResourceDictionary Source="Resources/Styles/AppStyles.xaml" />
 			</ResourceDictionary.MergedDictionaries>
+
+			<!-- 全局转换器 -->
+			<helpers:InvertedBoolConverter x:Key="InvertedBool" />
+			<helpers:DeviceTypeToGlyphConverter x:Key="DeviceTypeToGlyph" />
+			<helpers:DeviceTypeToTextConverter x:Key="DeviceTypeToText" />
+			<helpers:StatusToColorConverter x:Key="StatusToColor" />
+			<helpers:StatusToPendingVisibilityConverter x:Key="StatusToPendingVisibility" />
+			<helpers:TransferDirectionToColorConverter x:Key="TransferDirectionToColor" />
 		</ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -80,7 +80,7 @@
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     Classes="muted"
-                                    Text="{loc:Tr '对端需能访问该 TCP 端口（默认 5237）'}" />
+                                    Text="{loc:Tr '对端需能访问该 TCP 端口（默认 5330）'}" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>

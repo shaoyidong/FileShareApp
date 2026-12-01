@@ -3,174 +3,190 @@
     x:Class="FileShare.Mobile.Views.HistoryPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:coreModel="clr-namespace:FileShare.Core.Models.Entities;assembly=FileShare.Core"
-    xmlns:vm="clr-namespace:FileShare.Mobile.ViewModels"
-    xmlns:helpers="clr-namespace:FileShare.Mobile.Helpers"
     xmlns:fonts="clr-namespace:Fonts"
+    xmlns:helpers="clr-namespace:FileShare.Mobile.Helpers"
+    xmlns:loc="clr-namespace:FileShare.Mobile.Localization"
+    xmlns:vm="clr-namespace:FileShare.Mobile.ViewModels"
     x:DataType="vm:HistoryViewModel"
-    xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
-    x:Name="historyPage"
-    Title="历史记录">
-    <ContentPage.ToolbarItems>
-        <ToolbarItem            
-            Command="{Binding DeleteHistoryCommand}"
-            Order="Primary"
-            Priority="0"
-            IconImageSource="{StaticResource IconDelete}"
-            SemanticProperties.Description="Clear"
-            ToolTipProperties.Text="清空历史"/>
-    </ContentPage.ToolbarItems>
-    <ContentPage.Resources>
-        <Style x:Key="TitleLabel" TargetType="Label">
-            <Setter Property="FontSize" Value="18" />
-            <Setter Property="FontAttributes" Value="Bold" />
-        </Style>
+    Shell.NavBarIsVisible="False"
+    BackgroundColor="{AppThemeBinding Light={StaticResource PageBackgroundLight}, Dark={StaticResource PageBackgroundDark}}">
 
-        <Style x:Key="SecondaryButton" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Gray400}, Dark={StaticResource Gray600}}" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="FontSize" Value="14" />
-        </Style>
+    <Grid RowDefinitions="Auto,*">
 
-        <Style x:Key="IconButton" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="Transparent" />
-            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource DarkOnLightBackground}, Dark={StaticResource LightOnDarkBackground}}" />
-            <Setter Property="FontSize" Value="20" />
-            <Setter Property="Padding" Value="8" />
-        </Style>
-
-        <MenuFlyout x:Key="HistoryItemMenuFlyout" >
-            <MenuFlyoutItem Text="打开文件" IsEnabled="{Binding HasFile}" Command="{Binding OpenFileCommand, Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}" CommandParameter="{Binding}" />
-            <MenuFlyoutItem Text="复制全文" IsEnabled="{Binding IsMessage}" Command="{Binding CopyMessageCommand, Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}" CommandParameter="{Binding}" />
-            <MenuFlyoutItem Text="信息" Command="{Binding ShowFileInfoCommand,Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}" CommandParameter="{Binding}" />
-            <MenuFlyoutItem Text="从历史记录中删除" Command="{Binding DeleteSingleHistoryCommand,Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}" CommandParameter="{Binding}" />
-        </MenuFlyout>
-    </ContentPage.Resources>
-    <Grid>
-        <ActivityIndicator VerticalOptions="Center" HorizontalOptions="Center" IsRunning="{Binding IsLoading}" />
-        <CollectionView ItemSizingStrategy="MeasureAllItems" ItemsSource="{Binding ReceiveHistory}">
-            <CollectionView.ItemTemplate>
-                <DataTemplate x:DataType="vm:HistoryItemViewModel">
-                    <!--<Border
-             Padding="12"
-             Background="{AppThemeBinding Light={StaticResource LightBackground},
-                                          Dark={StaticResource DarkBackground}}"
-             Stroke="{AppThemeBinding Light={StaticResource Gray200},
-                                      Dark={StaticResource Gray600}}"
-             StrokeShape="RoundRectangle 12"
-             StrokeThickness="1">-->
-                    <Grid ColumnDefinitions="Auto,*,Auto" Padding="10,0" >
-                            <!-- File Preview / Icon -->
-                        <Border  Margin="0,3" Padding="6"                                
-                     Background="{AppThemeBinding Light={StaticResource Gray100},
-                                                  Dark={StaticResource Gray600}}"
-                     StrokeShape="RoundRectangle 8">
-                            <Grid WidthRequest="48" HeightRequest="48">
-                                <Image IsVisible="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}, ConverterParameter=isImage}"
-                                       Source="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}}"
-                                       
-                                       HorizontalOptions="Center" VerticalOptions="Center" />
-                                <Label IsVisible="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}, ConverterParameter=isIcon}"
-                                       Text="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}}"
-                                       FontFamily="{x:Static fonts:FluentUI.FontFamily}"
-                                       FontSize="48" VerticalTextAlignment="Center" HorizontalTextAlignment="Center"
-                                       HorizontalOptions="Center" VerticalOptions="Center" />
-                            </Grid>
-                            </Border>
-
-                            <!-- File Info -->
-                        <StackLayout  Padding="10,0,0,0"
-                     Grid.Column="1"
-                     VerticalOptions="Center">
-                                <!--  唯一主标题：文件=文件名，文本消息=正文预览  -->
-                                <Label
-                                        FontAttributes="Bold"
-                                        FontSize="16"
-                                        LineBreakMode="TailTruncation"
-                                        Text="{Binding DisplayTitle}"
-                                        TextColor="{AppThemeBinding Light={StaticResource DarkOnLightBackground},
-                                                                    Dark={StaticResource LightOnDarkBackground}}" />
-                                <StackLayout Orientation="Horizontal" >
-                                    <Label
-                                        FontSize="14"
-                                        Text="{Binding CreatedAtLocal, StringFormat='{0:yyyy/M/d HH:mm}-'}"
-                                        TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                        Dark={StaticResource Gray400}}" />
-                                    <Label
-                                        FontSize="14" VerticalOptions="Center"
-                                        Text="{Binding FileSize, Converter={helpers:FileSizeToFormatFileSizeConverter}}"
-                                        TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                        Dark={StaticResource Gray400}}" />
-                                </StackLayout>                           
-                                <Label
-                         FontSize="14"
-                         Text="{Binding SenderDeviceName}"
-                         TextColor="{AppThemeBinding Light={StaticResource Primary},
-                                                     Dark={StaticResource PrimaryDark}}" />
-                            </StackLayout>
-
-                            <!-- Context Menu -->
-
-                        <Button 
-                            Grid.Column="2" Command="{Binding ShowOperationContextMenuCommand ,Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}"
-                            CommandParameter="{Binding}"
-                            Style="{StaticResource IconButton}" FontFamily="{x:Static fonts:FluentUI.FontFamily}" FontSize="24"
-                            Text="{x:Static fonts:FluentUI.more_vertical_24_regular}" >
-                            <FlyoutBase.ContextFlyout>
-                                <MenuFlyout>
-                                    <MenuFlyoutItem Text="打开文件" IsEnabled="{Binding HasFile}" Command="{Binding OpenFileCommand, Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}" CommandParameter="{Binding}" />
-                                    <MenuFlyoutItem Text="复制全文" IsEnabled="{Binding IsMessage}" Command="{Binding CopyMessageCommand, Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}" CommandParameter="{Binding}" />
-                                    <MenuFlyoutItem Text="信息" Command="{Binding ShowFileInfoCommand,Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}" CommandParameter="{Binding}" />
-                                    <MenuFlyoutItem Text="从历史记录中删除" Command="{Binding DeleteSingleHistoryCommand,Source={RelativeSource AncestorType={x:Type vm:HistoryViewModel}},x:DataType='vm:HistoryViewModel'}" CommandParameter="{Binding}" />
-                                </MenuFlyout>
-                            </FlyoutBase.ContextFlyout>
-                        </Button>
-                    </Grid>
-                    <!--</Border>-->
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
-            <CollectionView.EmptyView>
+        <!--  顶部标题栏  -->
+        <Grid Grid.Row="0" Padding="20,14,16,6" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <VerticalStackLayout Spacing="2">
                 <Label
-         Margin="0,40,0,0"
-         FontSize="14"
-         HorizontalOptions="Center"
-         Text="暂无历史记录"
-         TextColor="{AppThemeBinding Light={StaticResource Gray500},
-                                     Dark={StaticResource Gray400}}"
-         VerticalOptions="Center" />
-            </CollectionView.EmptyView>
-        </CollectionView>
-    </Grid>
-    <!--<Grid Padding="0">
-      
-        --><!-- History List --><!--
-        <Border
-            Grid.Row="1"
-            Margin="16,0,16,13"
-            Padding="16"
-            Background="{AppThemeBinding Light={StaticResource LightSecondaryBackground},
-                                         Dark={StaticResource DarkSecondaryBackground}}"
-            StrokeShape="RoundRectangle 12"
-            StrokeThickness="0">
-            <Border.Shadow>
-                <Shadow
-                    Brush="{AppThemeBinding Light=#000000,
-                                            Dark=#FFFFFF}"
-                    Opacity="0.1"
-                    Radius="4"
-                    Offset="0,2" />
-            </Border.Shadow>
-            <Grid>
+                    FontAttributes="Bold"
+                    FontSize="28"
+                    LineHeight="1.3"
+                    Padding="0,2,0,4"
+                    Text="{loc:Tr 历史}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                <Label
+                    FontSize="13"
+                    IsVisible="{Binding HasLoaded}"
+                    Text="{Binding TotalCountText}"
+                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+            </VerticalStackLayout>
+
+            <Border
+                Grid.Column="1"
+                WidthRequest="42"
+                HeightRequest="42"
+                Padding="0"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                StrokeShape="RoundRectangle 21"
+                StrokeThickness="0"
+                VerticalOptions="Center">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding DeleteHistoryCommand}" />
+                </Border.GestureRecognizers>
+                <Image
+                    Margin="11"
+                    HeightRequest="20"
+                    HorizontalOptions="Center"
+                    Source="{StaticResource IconDelete}"
+                    VerticalOptions="Center"
+                    WidthRequest="20" />
+            </Border>
+        </Grid>
+
+        <!--  历史列表  -->
+        <Grid Grid.Row="1">
+            <RefreshView
+                Command="{Binding RefreshCommand}"
+                IsRefreshing="{Binding IsRefreshing}"
+                IsVisible="{Binding ShowHistoryContent}">
                 <CollectionView
-                    BackgroundColor="Transparent"
-                    ItemsSource="{Binding ReceiveHistory}">
-                    <CollectionView.ItemsLayout>
-                        <LinearItemsLayout ItemSpacing="10" Orientation="Vertical" />
-                    </CollectionView.ItemsLayout>
-                   
-                </CollectionView>
-            </Grid>
-        </Border>
-    </Grid>-->
+                    Margin="20,8,20,0"
+                    ItemSizingStrategy="MeasureAllItems"
+                    ItemsSource="{Binding ReceiveHistory}"
+                    RemainingItemsThreshold="5"
+                    RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HistoryItemViewModel">
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="12"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                            StrokeShape="RoundRectangle 18"
+                            StrokeThickness="1">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+
+                                <Border
+                                    WidthRequest="48"
+                                    HeightRequest="48"
+                                    Padding="6"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}"
+                                    StrokeShape="RoundRectangle 14"
+                                    StrokeThickness="0"
+                                    VerticalOptions="Center">
+                                    <Grid WidthRequest="36" HeightRequest="36">
+                                        <Image
+                                            HorizontalOptions="Center"
+                                            IsVisible="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}, ConverterParameter=isImage}"
+                                            Source="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}}"
+                                            VerticalOptions="Center" />
+                                        <Label
+                                            FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                            FontSize="34"
+                                            HorizontalOptions="Center"
+                                            HorizontalTextAlignment="Center"
+                                            IsVisible="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}, ConverterParameter=isIcon}"
+                                            Text="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}}"
+                                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                                            VerticalOptions="Center"
+                                            VerticalTextAlignment="Center" />
+                                    </Grid>
+                                </Border>
+
+                                <VerticalStackLayout
+                                    Grid.Column="1"
+                                    Spacing="3"
+                                    VerticalOptions="Center">
+                                    <Label
+                                        FontAttributes="Bold"
+                                        FontSize="15"
+                                        LineBreakMode="TailTruncation"
+                                        MaxLines="1"
+                                        Text="{Binding DisplayTitle}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                    <HorizontalStackLayout Spacing="8">
+                                        <Label
+                                            FontSize="12"
+                                            Text="{Binding CreatedAtLocal, StringFormat='{0:yyyy/M/d HH:mm}'}"
+                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                        <Label
+                                            FontSize="12"
+                                            IsVisible="{Binding IsMessage, Converter={StaticResource InvertedBool}}"
+                                            Text="{Binding FileSize, Converter={helpers:FileSizeToFormatFileSizeConverter}}"
+                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                    </HorizontalStackLayout>
+                                    <Label
+                                        FontSize="12"
+                                        LineBreakMode="TailTruncation"
+                                        MaxLines="1"
+                                        Text="{Binding SenderText}"
+                                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                    <Label
+                                        FontSize="12"
+                                        IsVisible="{Binding HasError}"
+                                        Text="{Binding ErrorMessage}"
+                                        TextColor="{StaticResource ErrorColor}" />
+                                </VerticalStackLayout>
+
+                                <Button
+                                    Grid.Column="2"
+                                    WidthRequest="34"
+                                    HeightRequest="34"
+                                    Padding="0"
+                                    BackgroundColor="Transparent"
+                                    Clicked="OnMoreClicked"
+                                    CommandParameter="{Binding .}"
+                                    FontFamily="{x:Static fonts:FluentUI.FontFamily}"
+                                    FontSize="22"
+                                    Text="{x:Static fonts:FluentUI.more_vertical_24_regular}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                    VerticalOptions="Center" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+
+                <CollectionView.EmptyView>
+                    <VerticalStackLayout
+                        Margin="0,60,0,0"
+                        IsVisible="{Binding HasLoaded}"
+                        Spacing="8"
+                        HorizontalOptions="Center">
+                        <Image
+                            WidthRequest="36"
+                            HeightRequest="36"
+                            HorizontalOptions="Center"
+                            Source="{StaticResource IconHistory}" />
+                        <Label
+                            FontAttributes="Bold"
+                            FontSize="16"
+                            HorizontalTextAlignment="Center"
+                            Text="{loc:Tr 暂无历史记录}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                        <Label
+                            FontSize="13"
+                            HorizontalTextAlignment="Center"
+                            Text="{loc:Tr 接收完成的文件会显示在这里}"
+                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    </VerticalStackLayout>
+                </CollectionView.EmptyView>
+            </CollectionView>
+            </RefreshView>
+
+            <ActivityIndicator
+                HorizontalOptions="Center"
+                IsRunning="{Binding ShowInitialLoading}"
+                IsVisible="{Binding ShowInitialLoading}"
+                VerticalOptions="Center" />
+        </Grid>
+    </Grid>
 </ContentPage>

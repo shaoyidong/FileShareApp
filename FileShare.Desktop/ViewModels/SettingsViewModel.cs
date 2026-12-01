@@ -40,7 +40,7 @@ public partial class SettingsViewModel : ViewModelBase
     public partial string DeviceName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string PortText { get; set; } = "5237";
+    public partial string PortText { get; set; } = AppSettings.DefaultTransferPort.ToString();
 
     [ObservableProperty]
     public partial bool TlsEnabled { get; set; }

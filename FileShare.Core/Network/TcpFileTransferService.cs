@@ -72,6 +72,7 @@ public class TcpFileTransferService : IDisposable
     
     private readonly FingerprintStore? _fingerprintStore;
     private readonly X509Certificate2? _localCertificate;
+    private readonly SslStreamCertificateContext? _localCertificateContext;
     private readonly bool _tlsEnabled;
 
     /// <summary>累计发送字节数</summary>
@@ -104,7 +105,7 @@ public class TcpFileTransferService : IDisposable
     public TcpFileTransferService(
         string deviceId,
         IPlatformDirectoryService directoryService,
-        int port = 5237,
+        int port = AppSettings.DefaultTransferPort,
         bool tlsEnabled = false,
         ILoggerFactory? loggerFactory = null,
         FileNameConflictPolicy conflictPolicy = FileNameConflictPolicy.Rename,
@@ -139,6 +140,18 @@ public class TcpFileTransferService : IDisposable
                 // 证书与密钥统一由 CryptoManager 管理，握手时通过 GetX509Certificate2 获取（带缓存）。
                 _localCertificate = CryptoManager.Instance.GetX509Certificate2();
 
+                // 移动端证书使用临时私钥，部分平台不允许 SslStream 直接用临时私钥做服务端，
+                // 统一构建 SslStreamCertificateContext 规避该限制。
+                try
+                {
+                    _localCertificateContext = SslStreamCertificateContext.Create(
+                        _localCertificate!, additionalCertificates: null, offline: true);
+                }
+                catch (Exception ctxEx)
+                {
+                    _logger.LogDebug(ctxEx, "创建证书上下文失败，将直接使用证书进行握手");
+                }
+
                 _tlsEnabled = true;
                 _logger.LogInformation("TLS 加密传输已启用");
             }
@@ -154,7 +167,7 @@ public class TcpFileTransferService : IDisposable
     /// <summary>
     /// 便捷构造函数（不区分设备身份、不启用 TLS），便于单元测试与快速集成。
     /// </summary>
-    public TcpFileTransferService(IPlatformDirectoryService directoryService, int port = 5237)
+    public TcpFileTransferService(IPlatformDirectoryService directoryService, int port = AppSettings.DefaultTransferPort)
         : this(string.Empty, directoryService, port, false, null)
     {
     }
@@ -385,15 +398,25 @@ public class TcpFileTransferService : IDisposable
                 }, cancellationToken);
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (IsShutdownCancellation(ex))
         {
-            // 正常取消
+            // 服务停止 / 应用退出时取消令牌会打断 Accept：
+            // .NET 在部分平台把取消包装成 SocketException(125 OperationCanceled)，
+            // 属于正常关闭流程，不能记成 Error 吓人。
+            _logger.LogDebug(ex, "接受连接已取消（服务停止）");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "接受连接失败");
         }
     }
+
+    /// <summary>判断异常是否只是“服务停止导致的取消”，而非真正的连接错误。</summary>
+    private static bool IsShutdownCancellation(Exception ex) =>
+        ex is ObjectDisposedException or OperationCanceledException
+        || (ex is SocketException socketEx &&
+            (socketEx.SocketErrorCode is SocketError.OperationAborted or SocketError.Interrupted
+             || (int)socketEx.SocketErrorCode == 125)); // 125 = OperationCanceled（部分平台）
 
     /// <summary>
     /// 处理客户端连接
@@ -712,6 +735,7 @@ public class TcpFileTransferService : IDisposable
         var options = new SslServerAuthenticationOptions
         {
             ServerCertificate = _localCertificate!,
+            ServerCertificateContext = _localCertificateContext,
             // 双向认证：要求客户端出示证书；握手期暂不校验（未知对端身份），读出首条请求拿到 SenderId 后做 TOFU。
             // 限定 TLS 1.2：TLS 1.3 下客户端证书在握手后阶段交换，部分平台 RemoteCertificate 读取时序不稳定，影响 TOFU。
             ClientCertificateRequired = true,
@@ -976,6 +1000,7 @@ public class TcpFileTransferService : IDisposable
         // 磁盘空间预检：空间不足时直接拒绝，避免写一半才失败（对大文件尤其重要）
         if (!HasEnoughFreeSpace(targetDirectory, request.FileSize))
         {
+            _logger.LogWarning("磁盘空间预检未通过: 目录={Dir}, 需要={Required}字节", targetDirectory, request.FileSize);
             transferInfo.Status = TransferStatus.Failed;
             OnTransferCompleted?.Invoke(transferInfo, "磁盘空间不足");
             try
@@ -1347,7 +1372,11 @@ public class TcpFileTransferService : IDisposable
         {
             var fullPath = Path.GetFullPath(directory);
             var root = Path.GetPathRoot(fullPath);
-            if (string.IsNullOrEmpty(root))
+
+            // Unix 系（含 Android/iOS）的挂载点往往不是 "/"：
+            // 如 Android 的 /storage/emulated/0 实际位于 /data 分区，用 "/" 查询拿到的是系统分区，
+            // 可用空间极小会误判“磁盘空间不足”。此时跳过预检，由后续写入报错即可。
+            if (string.IsNullOrEmpty(root) || root == "/")
             {
                 return true;
             }
@@ -1519,6 +1548,7 @@ public class TcpFileTransferService : IDisposable
             TransferredSize = size,
             Status = TransferStatus.Completed,
             SenderId = request.SenderId,
+            SenderDeviceName = request.SenderDeviceName,
             ReceiverId = request.ReceiverId,
             Direction = TransferDirection.Receive,
             IsMessage = true,
@@ -1553,7 +1583,7 @@ public class TcpFileTransferService : IDisposable
     /// 发送一条原生文本消息：单个请求携带全文，对端免确认直接完成（不产生文件）。
     /// 与旧版客户端不兼容（旧端不认识该请求类型），两端需同时升级。
     /// </summary>
-    public async Task<bool> SendTextMessageAsync(string text, DeviceInfo targetDevice, string senderId)
+    public async Task<bool> SendTextMessageAsync(string text, DeviceInfo targetDevice, string senderId, string? senderDeviceName = null)
     {
         if (text is null)
         {
@@ -1570,6 +1600,7 @@ public class TcpFileTransferService : IDisposable
             TransferredSize = 0,
             Status = TransferStatus.Pending,
             SenderId = senderId,
+            SenderDeviceName = senderDeviceName,
             ReceiverId = targetDevice.DeviceId,
             Direction = TransferDirection.Send,
             IsMessage = true,
@@ -1604,6 +1635,7 @@ public class TcpFileTransferService : IDisposable
                 FileSize = size,
                 SenderId = senderId,
                 ReceiverId = targetDevice.DeviceId,
+                SenderDeviceName = senderDeviceName,
                 Message = text
             };
 

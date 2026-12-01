@@ -1,4 +1,5 @@
 using FileShare.Core.Services;
+using FileShare.Mobile.Localization;
 using FileShare.Mobile.Models;
 using FileShare.Mobile.Services;
 using CommunityToolkit.Mvvm.Messaging;
@@ -12,7 +13,7 @@ using FileShare.Mobile.Messages;
 
 namespace FileShare.Mobile.ViewModels;
 
-public class AppListViewModel : ViewModelBase
+public partial class AppListViewModel : ViewModelBase
 {
     private readonly IAppManagementService _appManagementService;
     private readonly IFileShareServiceManager _fileShareService;
@@ -71,13 +72,13 @@ public class AppListViewModel : ViewModelBase
             }
             else
             {
-                await _alertService.DisplayToastAsync("错误, 提取APK文件失败");
+                await _alertService.DisplayToastAsync(L.Get("错误, 提取APK文件失败"));
                 _logger.LogWarning("提取APK文件失败: {PackageName}", app.PackageName);
             }
         }
         catch (Exception ex)
         {
-            await _alertService.DisplayToastAsync("错误, 选择应用失败: " + ex.Message);
+            await _alertService.DisplayToastAsync(L.F("错误, 选择应用失败: {0}", ex.Message));
             _logger.LogError(ex, "选择应用失败: {AppName}", app.AppName);
         }
     }
@@ -93,14 +94,14 @@ public class AppListViewModel : ViewModelBase
 
             if (!hasStoragePermission)
             {
-                await _alertService.DisplayToastAsync("权限不足, 需要存储权限来提取和发送APK文件");
+                await _alertService.DisplayToastAsync(L.Get("权限不足, 需要存储权限来提取和发送APK文件"));
                 _logger.LogWarning("存储权限不足");
                 return;
             }
 
             if (!hasQueryPackagesPermission)
             {
-                await _alertService.DisplayToastAsync("权限不足, 需要查询所有应用的权限来获取已安装应用列表");
+                await _alertService.DisplayToastAsync(L.Get("权限不足, 需要查询所有应用的权限来获取已安装应用列表"));
                 _logger.LogWarning("查询所有应用权限不足");
                 return;
             }
@@ -115,7 +116,7 @@ public class AppListViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            await _alertService.DisplayToastAsync("错误, 加载应用列表失败: " + ex.Message);
+            await _alertService.DisplayToastAsync(L.F("错误, 加载应用列表失败: {0}", ex.Message));
             _logger.LogError(ex, "加载应用列表失败");
         }
         finally

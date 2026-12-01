@@ -1,4 +1,5 @@
 using FileShare.Mobile.ViewModels;
+using DeviceInfo = FileShare.Core.Models.DeviceInfo;
 
 namespace FileShare.Mobile;
 
@@ -10,21 +11,29 @@ public partial class MainPage : ContentPage
 #if IOS
         this.SafeAreaEdges = SafeAreaEdges.All;
 #endif
-        // 使用依赖注入获取MainPageViewModel实例
         BindingContext = viewModel;
     }
-    
-    protected override void OnHandlerChanged()
+
+    /// <summary>点击设备卡片：弹出移动端操作面板选择发送内容。</summary>
+    private async void OnDeviceTapped(object? sender, TappedEventArgs e)
     {
-        base.OnHandlerChanged();
-        
-        //// 确保Handler已创建后再设置BindingContext
-        //if (Handler != null && BindingContext == null)
-        //{
-        //    BindingContext = Handler?.MauiContext?.Services.GetRequiredService<MainPageViewModel>();
-        //}
+        if (BindingContext is not MainPageViewModel viewModel)
+        {
+            return;
+        }
+
+        var device = e.Parameter as DeviceInfo
+            ?? (sender as BindableObject)?.BindingContext as DeviceInfo;
+        await viewModel.ShowDeviceActionsAsync(device);
     }
-    
-    // 移除OnDisappearing中的Dispose调用，避免导航时释放资源
-    // 资源释放将在应用关闭时处理
+
+    /// <summary>移除 / 取消一条传输任务。</summary>
+    private void OnRemoveTransferClicked(object? sender, EventArgs e)
+    {
+        if (BindingContext is MainPageViewModel viewModel
+            && sender is Button { CommandParameter: FileTransferViewModel item })
+        {
+            viewModel.RemoveTransferCommand.Execute(item);
+        }
+    }
 }

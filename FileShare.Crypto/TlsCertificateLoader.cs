@@ -35,6 +35,14 @@ public static class TlsCertificateLoader
     {
         var password = pfxPassword ?? DefaultPfxPassword;
 
+        // Android / iOS 既不支持 PersistKeySet，也无法解密默认 RC2 的 PKCS#12；
+        // 移动端的 SslStream / HttpClient 可以直接使用 PEM 生成的内存私钥，无需密钥容器。
+        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+        {
+            LastLoadUsedEphemeralKey = false;
+            return X509Certificate2.CreateFromPem(certPem, privateKeyPem);
+        }
+
         // 1. BouncyCastle 纯托管组装 PFX（AOT 安全）
         byte[] pfx;
         try

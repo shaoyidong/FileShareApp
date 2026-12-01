@@ -28,7 +28,6 @@ public sealed class MdnsService : IDeviceDiscoveryService
     private const int MulticastPort = 5353;
     private const string ServiceType = "_fileshare._tcp.local";
     private const int AnnounceIntervalMs = 15000; // 周期性公告间隔
-    private const int DeviceExpirySeconds = 45;   // mDNS 设备过期时间（略长于公告间隔，容忍丢包）
 
     private readonly DeviceInfo _localDevice;
     private readonly string _instanceName;  // <deviceId>._fileshare._tcp.local
@@ -72,7 +71,30 @@ public sealed class MdnsService : IDeviceDiscoveryService
             _udpClient = new UdpClient();
             _udpClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             _udpClient.Client.Bind(new IPEndPoint(IPAddress.Any, MulticastPort));
-            _udpClient.JoinMulticastGroup(IPAddress.Parse(MulticastAddress));
+
+            // 在多网卡机器（Windows 的 WSL/Hyper-V/VPN、Android 的 Wi-Fi+蜂窝）上，
+            // 不指定接口的 JoinMulticastGroup 只会加入默认网卡，默认网卡选错时
+            // mDNS 公告会发到错误接口，对端 45 秒后就把在线设备移除。
+            // 这里显式加入所有可用 IPv4 接口，确保每个局域网都能收到公告。
+            var group = IPAddress.Parse(MulticastAddress);
+            var joinedAny = false;
+            foreach (var local in LocalNetworkHelper.GetLocalIPv4Addresses())
+            {
+                try
+                {
+                    _udpClient.JoinMulticastGroup(group, local);
+                    joinedAny = true;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "mDNS 在接口 {Ip} 加入多播组失败", local);
+                }
+            }
+
+            if (!joinedAny)
+            {
+                _udpClient.JoinMulticastGroup(group);
+            }
             // 限制多播 TTL=255（mDNS 规范），避免跨子网泄漏
             try { _udpClient.Ttl = 255; } catch { /* 部分平台不支持，忽略 */ }
         }
@@ -396,9 +418,34 @@ public sealed class MdnsService : IDeviceDiscoveryService
         await _sendLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (!_isDisposed && _udpClient != null)
+            if (_isDisposed || _udpClient == null)
+            {
+                return;
+            }
+
+            // 逐接口发送：只依赖默认路由时，公告可能从虚拟网卡/蜂窝网络发出，
+            // 同一局域网的其它设备收不到，从而出现「设备在线却被超时移除」。
+            var locals = LocalNetworkHelper.GetLocalIPv4Addresses();
+            if (locals.Count == 0)
             {
                 await _udpClient.SendAsync(data, data.Length, _multicastEndPoint).ConfigureAwait(false);
+                return;
+            }
+
+            foreach (var local in locals)
+            {
+                try
+                {
+                    _udpClient.Client.SetSocketOption(
+                        SocketOptionLevel.IP,
+                        SocketOptionName.MulticastInterface,
+                        local.GetAddressBytes());
+                    await _udpClient.SendAsync(data, data.Length, _multicastEndPoint).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "mDNS 经接口 {Ip} 发送公告失败", local);
+                }
             }
         }
         finally

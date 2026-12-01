@@ -55,7 +55,7 @@ public class FileShareServiceManagerTests
         Assert.Equal(deviceName, localDevice.DeviceName);
         Assert.Equal(deviceType, localDevice.DeviceType);
         Assert.NotNull(localDevice.DeviceId);
-        Assert.Equal(5237, localDevice.Port); // 默认传输端口
+        Assert.Equal(AppSettings.DefaultTransferPort, localDevice.Port); // 默认传输端口
     }
     
     /// <summary>

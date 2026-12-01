@@ -21,18 +21,24 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<MauiEnableXamlCBindingWithSourceCompilation>True</MauiEnableXamlCBindingWithSourceCompilation>
-		<PublishTrimmed>False</PublishTrimmed>
+		<!-- 不要开 PublishAot：那是 NativeAOT，Android 只有 android-arm64 / android-x64 的
+		     NativeAOT 运行包，RID 里带 android-arm / android-x86 会报
+		     “Microsoft.Android.Runtime.NativeAOT.36.android-arm 在工作负载清单中不存在”。
+		     MAUI Android 受支持的 AOT 方式是 Mono AOT（RunAOTCompilation），见下方 Release 配置。 -->
 		<PublishAot>False</PublishAot>
+		<!-- Windows(WinRT) 目标会把 FileShareServiceManager 等类型投影到 WinRT ABI，
+		     生成代码需要 unsafe；否则 CsWinRT 报 AOT/裁剪兼容性警告。 -->
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		
 		<!-- Display name -->
-		<ApplicationTitle>FileShare.Mobile</ApplicationTitle>
+		<ApplicationTitle>FileShare</ApplicationTitle>
 
 		<!-- App Identifier -->
-		<ApplicationId>com.companyname.fileshare.mobile</ApplicationId>
+		<ApplicationId>com.yidongshao.fileshare</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-		<ApplicationVersion>1</ApplicationVersion>
+		<ApplicationDisplayVersion>2.0</ApplicationDisplayVersion>
+		<ApplicationVersion>21</ApplicationVersion>
 
 		<!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
 		<WindowsPackageType>None</WindowsPackageType>
@@ -45,16 +51,28 @@
 		<AndroidSigningKeyStore>FileShare.keystore</AndroidSigningKeyStore>
 		<!--<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'tizen'">6.5</SupportedOSPlatformVersion>-->		
 	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- 构建时间戳：关于页展示「构建日期」用（每次编译自动刷新） -->
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadata">
+			<_Parameter1>BuildDate</_Parameter1>
+			<_Parameter2>$([System.DateTime]::Now.ToString("yyyy-MM-dd"))</_Parameter2>
+		</AssemblyAttribute>
+	</ItemGroup>
 	<PropertyGroup Condition="'$(TargetFramework)|$(Platform)'=='net10.0-android|AnyCPU'">
 		<RuntimeIdentifiers>android-x64;android-x86;android-arm64;android-arm</RuntimeIdentifiers>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Release|net10.0-android|AnyCPU'">
 	  <AndroidPackageFormat>apk</AndroidPackageFormat>
 	  <AndroidEnableMultiDex>False</AndroidEnableMultiDex>
+	  <!-- Mono AOT（不开 LLVM）：这是当前 Android workload 下唯一稳定的 AOT 方式。
+	       LLVM AOT 在 .NET 10 / Android 36.1.118 上会触发 Mono 运行时断言
+	       （aot-runtime.c:5341 `plt_entry' not met，SIGABRT，进入设置页或启动即闪退）；
+	       已验证全量裁剪与部分裁剪均复现，与裁剪无关，属于运行时缺陷。 -->
 	  <AndroidLinkTool>r8</AndroidLinkTool>
 	  <PublishTrimmed>True</PublishTrimmed>
-	  <RunAOTCompilation>False</RunAOTCompilation>
-	  <EnableLLVM>True</EnableLLVM>
+	  <RunAOTCompilation>True</RunAOTCompilation>
+	  <EnableLLVM>False</EnableLLVM>
 	  <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
 	  <AndroidKeyStore>True</AndroidKeyStore>
 	  <AndroidSigningStorePass>123456</AndroidSigningStorePass>
@@ -69,11 +87,17 @@
 	  <AndroidSigningKeyAlias>FileShare</AndroidSigningKeyAlias>
 	  <AndroidSigningKeyPass>123456</AndroidSigningKeyPass>
 	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net10.0-ios|AnyCPU'">
+	  <EnableSGenConc>True</EnableSGenConc>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Release|net10.0-ios|AnyCPU'">
+	  <EnableSGenConc>True</EnableSGenConc>
+	</PropertyGroup>
 	
 	<ItemGroup>
 		<!-- App Icon -->
-		<!-- Android 专用配置：添加 ForegroundScale 并指定条件 -->
-		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#17171a" ForegroundScale="0.65" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
+		<!-- Android 专用配置：使用带安全边距的前景图，避免自适应图标遮罩裁掉外圈 -->
+		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg_android.svg" Color="#17171a" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
 
 		<!-- iOS 等其他平台：保留原配置，不需要缩放 -->
 		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#17171a" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'android'" />
@@ -101,8 +125,16 @@
 	</ItemGroup>-->
 
 	<ItemGroup>
+    <EmbeddedResource Include="Localization\packs\*.json">
+      <LogicalName>FileShare.Mobile.Localization.packs.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+	<ItemGroup>
     <PackageReference Include="CommunityToolkit.Maui" Version="16.0.0" />
-    <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.10" />
+    <!-- 框架层 i18n 机制（Loc / 语言包加载 / 源语言声明），与桌面端保持一致 -->
+    <PackageReference Include="Shyd.Prism.Core" Version="1.1.0" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.101" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Syncfusion.Maui.Toolkit" Version="1.0.11" />
@@ -114,6 +146,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FileShare.Core\FileShare.Core.csproj" />
+    <ProjectReference Include="..\FileShare.LocalSend\FileShare.LocalSend.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -67,7 +67,7 @@
                     Margin="0,14,0,0"
                     HorizontalAlignment="Center"
                     ColumnDefinitions="Auto,Auto"
-                    RowDefinitions="Auto,Auto,Auto,Auto">
+                    RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                     <TextBlock Classes="label" Text="{loc:Tr '版本号'}" />
                     <TextBlock
                         Grid.Column="1"
@@ -87,6 +87,14 @@
                         Text="{Binding BuildDate}" />
                     <TextBlock Margin="0,4,0,0" Grid.Row="2" Grid.ColumnSpan="2" HorizontalAlignment="Center" Text="{Binding Developer}" />
                     <TextBlock Margin="0,4,0,0" Grid.Row="3" Grid.ColumnSpan="2" HorizontalAlignment="Center" Classes="muted" Text="{Binding Copyright}" />
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        Grid.Row="4"
+                        Grid.ColumnSpan="2"
+                        HorizontalAlignment="Center"
+                        Classes="muted"
+                        FontSize="12"
+                        Text="Made with Avalonia 11" />
                 </Grid>
             </StackPanel>
 

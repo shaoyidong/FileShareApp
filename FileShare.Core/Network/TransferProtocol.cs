@@ -27,6 +27,13 @@ public class TransferRequest
     public long FileSize { get; set; }
     public required string SenderId { get; set; }
     public required string ReceiverId { get; set; }
+
+    /// <summary>
+    /// 发送者设备名（可选）。旧客户端不发送该字段时为 null，
+    /// 接收端回退到设备发现列表里的名称。
+    /// </summary>
+    public string? SenderDeviceName { get; set; }
+
     public string? Checksum { get; set; }
 
     /// <summary>

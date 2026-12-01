@@ -36,6 +36,10 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
     private const int DefaultPort = 53317;
     private const string ProtocolVersion = "2.3";
 
+    /// <summary>LocalSend 对端多久没再出现就认为离线（官方客户端约每 3.6 秒宣告一次，留足丢包容忍）。</summary>
+    private const int PeerExpirySeconds = 60;
+    private const int PeerCleanupIntervalMs = 10000;
+
     private readonly IAppSettingsService _settingsService;
     private readonly IPlatformDirectoryService _directoryService;
     private readonly IDatabaseService _databaseService;
@@ -44,6 +48,7 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
     private readonly ILoggerFactory _loggerFactory;
 
     private readonly ConcurrentDictionary<string, LocalSendPeer> _peers = new();
+    private readonly ConcurrentDictionary<string, DateTime> _peerLastSeenUtc = new();
     private readonly ConcurrentDictionary<string, PeerSessionInfo> _sessions = new();
 
     /// <summary>
@@ -153,7 +158,17 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
     public event Action<LocalSendPeer>? PeerDiscovered;
 
     /// <inheritdoc />
+    public event Action<string>? PeerLost;
+
+    /// <inheritdoc />
     public IReadOnlyCollection<LocalSendPeer> Peers => _peers.Values.ToList();
+
+    /// <inheritdoc />
+    public void ClearTrustedPeers()
+    {
+        _trustStore?.Clear();
+        _logger.LogInformation("已清除 LocalSend 对端信任记录");
+    }
 
     /// <inheritdoc />
     public void Apply()
@@ -193,7 +208,11 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
             {
                 Alias = settings.DeviceName,
                 Version = ProtocolVersion,
-                DeviceType = global::LocalSend.Core.Model.DeviceType.Desktop,
+                // 官方客户端按该类型显示图标：手机/平板统一报 mobile
+                DeviceType = settings.DeviceType is FileShare.Core.Models.DeviceType.Mobile
+                    or FileShare.Core.Models.DeviceType.Tablet
+                        ? global::LocalSend.Core.Model.DeviceType.Mobile
+                        : global::LocalSend.Core.Model.DeviceType.Desktop,
 
                 // 指纹 = 证书 DER 的 SHA-256（与官方一致）；既做设备身份，也用于组播过滤自己的消息
                 Token = _identity.Fingerprint
@@ -245,6 +264,7 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
 
             Observe(_server.StartAsync(_cts.Token), "LocalSend 服务监听");
             _eventLoop = Observe(Task.Run(() => RunEventLoopAsync(_server, _cts.Token)), "LocalSend 事件循环");
+            Observe(Task.Run(() => CleanupPeersLoopAsync(_cts.Token)), "LocalSend 设备过期清理");
 
             // 组播宣告：让官方 LocalSend 客户端能发现本机
             try
@@ -299,6 +319,7 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
         }
 
         var key = string.IsNullOrEmpty(peer.Fingerprint) ? $"{ipAddress}:{port}" : peer.Fingerprint;
+        _peerLastSeenUtc[key] = DateTime.UtcNow;
         if (_peers.TryAdd(key, peer))
         {
             _logger.LogInformation(
@@ -323,6 +344,7 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
         var fingerprint = string.IsNullOrWhiteSpace(info.Fingerprint) ? ip.ToString() : info.Fingerprint;
         var key = fingerprint;
 
+        _peerLastSeenUtc[key] = DateTime.UtcNow;
         if (_peers.ContainsKey(key))
         {
             return false;
@@ -349,6 +371,53 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
         PeerDiscovered?.Invoke(peer);
         return true;
     }
+
+    /// <summary>
+    /// 周期性清理长时间不再宣告的 LocalSend 设备（对方下线 / 退出后不会再发包），
+    /// 并通过 <see cref="PeerLost"/> 通知界面把设备从列表中移除。
+    /// </summary>
+    private async Task CleanupPeersLoopAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                var cutoff = DateTime.UtcNow.AddSeconds(-PeerExpirySeconds);
+                foreach (var kvp in _peerLastSeenUtc)
+                {
+                    if (kvp.Value >= cutoff)
+                    {
+                        continue;
+                    }
+
+                    if (_peerLastSeenUtc.TryRemove(kvp.Key, out _)
+                        && _peers.TryRemove(kvp.Key, out var peer))
+                    {
+                        _logger.LogInformation("LocalSend 设备已离线: {Alias} ({Ip})", peer.Alias, peer.IpAddress);
+                        try
+                        {
+                            PeerLost?.Invoke(peer.DeviceId);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex, "通知界面移除 LocalSend 设备失败");
+                        }
+                    }
+                }
+
+                await Task.Delay(PeerCleanupIntervalMs, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "清理 LocalSend 设备失败");
+            }
+        }
+    }
+
     private void OnPeerDiscovered(object? sender, MulticastPeerInfo info)
     {
         if (info.IP is null || info.IP.Equals(IPAddress.Any) || info.IP.Equals(IPAddress.None))
@@ -357,6 +426,7 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
         }
 
         var key = string.IsNullOrEmpty(info.Fingerprint) ? info.IP.ToString() : info.Fingerprint;
+        _peerLastSeenUtc[key] = DateTime.UtcNow;
         if (_peers.ContainsKey(key))
         {
             return;
@@ -1174,6 +1244,7 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
         _discoveryClient?.Dispose();
         _discoveryClient = null;
         _peers.Clear();
+        _peerLastSeenUtc.Clear();
         _sessions.Clear();
 
         try

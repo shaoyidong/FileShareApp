@@ -12,7 +12,7 @@ namespace FileShare.Core.Network
 {
     public class CompositeDiscoveryService : IDeviceDiscoveryService
     {
-        private const int DeviceExpirySeconds = 45;       
+        private const int DeviceExpirySeconds = 60;       
         private const int MaxDiscoveredDevices = 200;
         private readonly ILogger<CompositeDiscoveryService> _logger;
         private readonly ConcurrentDictionary<string, DeviceInfo> _devices = new();
@@ -335,18 +335,31 @@ namespace FileShare.Core.Network
             if (!_isRunning || _disposedValue)
                 return;            
 
-            if (_mdnsSuccess && _mdns is not null)
+            // 只启动一路周期性公告，避免 mDNS + 组播 + 广播同时发包造成网络风暴。
+            // 默认选 UDP 组播：每 10 秒一个发给组播组的小包，只有同组设备处理，
+            // 这是官方 LocalSend 验证过在 Android/Windows 之间稳定可达的方式。
+            // 实测 Android→Windows 的 mDNS(5353) 组播常被系统防火墙/Wi-Fi 过滤，
+            // 因此 mDNS 仅作为组播不可用时的降级通道（其按网卡发送的问题已在 MdnsService 修复）。
+            // 另外两路仍会在 StartAsync 中做一次初始公告/查询并持续监听、响应查询。
+            if (_udpMulticastSuccess && _udpMulticast is not null)
             {
-                await _mdns.StartAnnounceLoopAsync();
+                _logger.LogInformation("周期公告使用 UDP 组播（单路公告，仅组播成员可见）");
+                await _udpMulticast.StartAnnounceLoopAsync().ConfigureAwait(false);
             }
-            else if (_udpMulticastSuccess && _udpMulticast is not null) 
+            else if (_mdnsSuccess && _mdns is not null)
             {
-                await _udpMulticast.StartAnnounceLoopAsync();
+                _logger.LogInformation("UDP 组播不可用，周期公告降级为 mDNS（单路公告）");
+                await _mdns.StartAnnounceLoopAsync().ConfigureAwait(false);
             }
-            else if(_udpBroadcastSuccess && _udpBroadcast is not null)
+            else if (_udpBroadcastSuccess && _udpBroadcast is not null)
             {
-                await _udpBroadcast.StartAnnounceLoopAsync();
-            }            
+                _logger.LogInformation("UDP 组播/mDNS 均不可用，周期公告降级为 UDP 广播（单路公告）");
+                await _udpBroadcast.StartAnnounceLoopAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                _logger.LogWarning("没有可用的发现通道，周期公告未启动");
+            }
         }
 
         /// <summary>

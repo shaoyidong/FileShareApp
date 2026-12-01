@@ -409,10 +409,21 @@ public sealed class LocalSendSender
     }
     private HttpClient CreatePlainClient()
     {
-        var handler = new HttpClientHandler
+        HttpMessageHandler handler;
+        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
         {
-            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-        };
+            // Android 默认禁止明文 HTTP（usesCleartextTraffic=false），而 LocalSend v2 的
+            // 未加密模式就是明文 HTTP；HttpClientHandler 会触发系统的明文流量拦截。
+            // 这里改用纯托管的 SocketsHttpHandler，直接走 socket，不受该策略限制。
+            handler = new SocketsHttpHandler();
+        }
+        else
+        {
+            handler = new HttpClientHandler
+            {
+                ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+            };
+        }
 
         return new HttpClient(handler) { Timeout = _timeout };
     }
@@ -475,12 +486,7 @@ public sealed class LocalSendSender
             var holder = new PinnedHttpClient();
             var expected = peer.Fingerprint;
 
-            var handler = new HttpClientHandler
-            {
-                ClientCertificates = { certificate }
-            };
-
-            handler.ServerCertificateCustomValidationCallback = (_, remoteCert, _, _) =>
+            bool ValidateCertificate(X509Certificate? remoteCert)
             {
                 if (remoteCert is null)
                 {
@@ -498,20 +504,48 @@ public sealed class LocalSendSender
                     return false;
                 }
 
-                var (trusted, firstSeen) = trustStore.Verify(endpoint, fingerprint);
-                if (!trusted)
-                {
-                    holder._error = $"对端证书指纹已变化（{endpoint}），可能被中间人替换；确认对方重装过系统后，可在设置里清除 LocalSend 信任记录";
-                    return false;
-                }
+                var (_, firstSeen, changed) = trustStore.Verify(endpoint, fingerprint);
 
                 if (firstSeen)
                 {
                     logger?.LogInformation("首次信任 LocalSend 设备证书: {Endpoint} {Fingerprint}", endpoint, fingerprint);
                 }
+                else if (changed)
+                {
+                    logger?.LogWarning(
+                        "LocalSend 设备在 {Endpoint} 上更换了证书（对方重装或换用其它客户端），已按新身份重新信任: {Fingerprint}",
+                        endpoint, fingerprint);
+                }
 
                 return true;
-            };
+            }
+
+            HttpMessageHandler handler;
+            if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+            {
+                // Android 的 HttpClientHandler 会把「校验返回 false」包装成 Java CertificateException，
+                // 在 Java 线程上变成未处理异常（可能直接闪退）。改用纯托管 SocketsHttpHandler，
+                // 校验失败时只让 TLS 握手正常失败。
+                handler = new SocketsHttpHandler
+                {
+                    SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+                    {
+                        ClientCertificates = new X509CertificateCollection { certificate },
+                        RemoteCertificateValidationCallback = (_, remoteCert, _, _) => ValidateCertificate(remoteCert)
+                    }
+                };
+            }
+            else
+            {
+                var httpClientHandler = new HttpClientHandler
+                {
+                    ClientCertificates = { certificate }
+                };
+
+                httpClientHandler.ServerCertificateCustomValidationCallback =
+                    (_, remoteCert, _, _) => ValidateCertificate(remoteCert);
+                handler = httpClientHandler;
+            }
 
             holder.Client = new HttpClient(handler) { Timeout = timeout };
             return holder;

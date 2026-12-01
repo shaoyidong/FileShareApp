@@ -15,7 +15,7 @@ public class AndroidFileTransferForegroundService : IFileTransferForegroundServi
     //private IFileShareServiceManager ServiceManager { get; set; }
     private bool IsBound { get; set; }
     private bool _isServiceStarted;
-    private ServiceConnection _serviceConnection;
+    private readonly ServiceConnection _serviceConnection;
 
     public AndroidFileTransferForegroundService(/*IFileShareServiceManager serviceManager*/)
     {
@@ -100,7 +100,7 @@ public class AndroidFileTransferForegroundService : IFileTransferForegroundServi
 
     private class ServiceConnection : Java.Lang.Object, IServiceConnection
     {
-        private AndroidFileTransferForegroundService _service;
+        private readonly AndroidFileTransferForegroundService _service;
 
         public ServiceConnection(AndroidFileTransferForegroundService service)
         {
@@ -109,8 +109,7 @@ public class AndroidFileTransferForegroundService : IFileTransferForegroundServi
 
         public void OnServiceConnected(ComponentName? name, IBinder? service)
         {
-            var binder = service as AndroidDataSyncForegroundService.LocalBinder;
-            if (binder != null)
+            if (service is AndroidDataSyncForegroundService.LocalBinder binder)
             {
                 _service.FileTransferService = binder.Service;
                 //if (_service.ServiceManager != null)

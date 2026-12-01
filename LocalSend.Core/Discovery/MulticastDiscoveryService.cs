@@ -219,10 +219,22 @@ public sealed class MulticastDiscoveryService : IDisposable
                     new MulticastOption(multicastAddr));
             }
 
-            // 发送 announce 上线通知
-            await SendAnnouncementAsync(ct);
+            // announce 是常驻的周期循环（内部 while(true)），必须放到后台执行。
+            // 早先是 await 调用：该任务永不返回，后面的 ReceiveLoop 永远不会启动，
+            // 于是本机只能发宣告、收不到任何对端的组播（设备发现看起来"完全没工作"）。
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await SendAnnouncementAsync(listenToken);
+                }
+                catch (Exception ex)
+                {
+                    LsLog.Trace($"    [组播] announce 循环异常: {ex.Message}");
+                }
+            }, listenToken);
 
-            // 持续监听
+            // 持续监听（与上面的宣告循环并行）
             await ReceiveLoopAsync(listenToken);
         }
         catch (OperationCanceledException) when (listenCts.IsCancellationRequested)

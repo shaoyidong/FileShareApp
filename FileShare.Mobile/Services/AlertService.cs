@@ -9,24 +9,19 @@ namespace FileShare.Mobile.Services
         public async Task DisplayAlertAsync(string title, string message, string accept)
         {
             // Get the current MainPage (ensure it’s not null)
-            var mainPage = Application.Current?.Windows?.FirstOrDefault()?.Page;
-            if (mainPage == null)
-                throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
-
+            var mainPage = (Application.Current?.Windows?[0]?.Page) ?? throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
             await mainPage.DisplayAlertAsync(title, message, accept);
         }
 
         public async Task<bool> DisplayAlertAsync(string title, string message, string accept, string cancel)
         {
-            var mainPage = Application.Current?.Windows?.FirstOrDefault()?.Page;
-            if (mainPage == null)
-                throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage."); 
+            var mainPage = (Application.Current?.Windows?[0]?.Page) ?? throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
             return await mainPage.DisplayAlertAsync(title, message, accept, cancel);
         }
 
         public async Task<string?> DisplayPromptAsync(string title, string message, string accept = "OK", string cancel = "取消", string? placeholder = null, int maxLength = -1, Keyboard? keyboard = null)
         {
-            var mainPage = Application.Current?.Windows?.FirstOrDefault()?.Page;
+            var mainPage = (Application.Current?.Windows?[0]?.Page) ?? throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
             if (mainPage == null)
             {
                 return null;
@@ -63,9 +58,7 @@ namespace FileShare.Mobile.Services
 
         public async Task<string> DisplayActionSheetAsync(string title, string cancel, string? destruction, params string[] buttons)
         {
-            var mainPage = Application.Current?.Windows?.FirstOrDefault()?.Page;
-            if (mainPage == null)
-                throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
+            var mainPage = (Application.Current?.Windows?[0]?.Page) ?? throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
 
             return await mainPage.DisplayActionSheetAsync(title, cancel, destruction, buttons);
         }
