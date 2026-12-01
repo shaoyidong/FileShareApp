@@ -204,15 +204,17 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
             _identity = LocalSendIdentity.LoadOrCreate(Path.Combine(dataDirectory, "localsend-identity.json"));
             _trustStore = LocalSendTrustStore.LoadOrCreate(Path.Combine(dataDirectory, "localsend-trusted.json"));
 
+            // 官方客户端按该类型显示图标：手机/平板统一报 mobile
+            var localSendDeviceType = settings.DeviceType is FileShare.Core.Models.DeviceType.Mobile
+                or FileShare.Core.Models.DeviceType.Tablet
+                    ? global::LocalSend.Core.Model.DeviceType.Mobile
+                    : global::LocalSend.Core.Model.DeviceType.Desktop;
+
             var clientInfo = new ClientInfo
             {
                 Alias = settings.DeviceName,
                 Version = ProtocolVersion,
-                // 官方客户端按该类型显示图标：手机/平板统一报 mobile
-                DeviceType = settings.DeviceType is FileShare.Core.Models.DeviceType.Mobile
-                    or FileShare.Core.Models.DeviceType.Tablet
-                        ? global::LocalSend.Core.Model.DeviceType.Mobile
-                        : global::LocalSend.Core.Model.DeviceType.Desktop,
+                DeviceType = localSendDeviceType,
 
                 // 指纹 = 证书 DER 的 SHA-256（与官方一致）；既做设备身份，也用于组播过滤自己的消息
                 Token = _identity.Fingerprint
@@ -257,7 +259,8 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
                 settings.DeviceName,
                 _identity,
                 _trustStore,
-                _loggerFactory.CreateLogger<LocalSendSender>());
+                _loggerFactory.CreateLogger<LocalSendSender>(),
+                deviceType: localSendDeviceType);
 
             // 组播响应走 HTTPS（携带本机证书），否则官方客户端无法回连
             _discoveryClient = new LsHttpClientV2(_identity.PrivateKeyPem, _identity.CertPem);
@@ -487,12 +490,12 @@ public sealed class LocalSendInteropHost : ILocalSendInteropHost
         Report(ExternalTransferUpdate.For(transferId, displayName, fileSize,
             TransferDirection.Send, TransferStatus.Transferring, senderId: "local-device"));
 
-        Action<ulong, ulong> combinedProgress = (sent, total) =>
+        void combinedProgress(ulong sent, ulong total)
         {
             Report(ExternalTransferUpdate.For(transferId, displayName, (long)total,
                 TransferDirection.Send, TransferStatus.Transferring, (long)sent, "local-device"));
             progress?.Invoke(sent, total);
-        };
+        }
 
         LocalSendSendResult result;
         try

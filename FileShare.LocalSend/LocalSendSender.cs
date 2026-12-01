@@ -39,19 +39,22 @@ public sealed class LocalSendSender
     private readonly ILogger<LocalSendSender>? _logger;
     private readonly string _alias;
     private readonly TimeSpan _timeout;
+    private readonly global::LocalSend.Core.Model.DeviceType _deviceType;
 
     public LocalSendSender(
         string alias,
         LocalSendIdentity identity,
         LocalSendTrustStore trustStore,
         ILogger<LocalSendSender>? logger = null,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        global::LocalSend.Core.Model.DeviceType deviceType = global::LocalSend.Core.Model.DeviceType.Desktop)
     {
         _alias = string.IsNullOrWhiteSpace(alias) ? "FileShare" : alias;
         _identity = identity;
         _trustStore = trustStore;
         _logger = logger;
         _timeout = timeout ?? TimeSpan.FromSeconds(30);
+        _deviceType = deviceType;
     }
 
     /// <summary>发送单个文件到 LocalSend 设备。</summary>
@@ -150,7 +153,7 @@ public sealed class LocalSendSender
             {
                 Alias = _alias,
                 Version = ProtocolVersion,
-                DeviceType = global::LocalSend.Core.Model.DeviceType.Desktop,
+                DeviceType = _deviceType,
                 Fingerprint = _identity.Fingerprint,
                 Port = 0,
                 Protocol = useHttps ? ProtocolTypeV2.Https : ProtocolTypeV2.Http,

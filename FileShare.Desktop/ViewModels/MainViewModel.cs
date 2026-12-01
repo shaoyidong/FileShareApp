@@ -1273,6 +1273,16 @@ namespace FileShare.Desktop.ViewModels
                 return;
             }
 
+            // 同一台设备可能先通过 LocalSend 被发现；FileShare 协议条目信息更完整，替换掉它
+            var localSendDuplicate = Devices.FirstOrDefault(item =>
+                IsLocalSendDeviceId(item.DeviceId) && SameIp(item.IpAddress, device.IpAddress));
+            if (localSendDuplicate is not null)
+            {
+                Devices.Remove(localSendDuplicate);
+                _logger.LogDebug("IP {Ip} 已由 FileShare 设备呈现，移除重复的 LocalSend 条目 {Name}",
+                    device.IpAddress, localSendDuplicate.DeviceName);
+            }
+
             var item = new DeviceItemViewModel(device, _settingsService.Current.IsFavorite(device.DeviceId));
             if (item.IsFavorite)
             {
@@ -1329,6 +1339,13 @@ namespace FileShare.Desktop.ViewModels
                 Devices.Remove(existing);
                 StatusMessage = Loc.F("设备已离线: {0}", existing.DeviceName);
                 _logger.LogInformation("设备已离线: {Name} ({Id})", existing.DeviceName, deviceId);
+
+                // FileShare 条目下线，但同 IP 的 LocalSend 仍然可用时恢复显示，避免设备直接从列表消失
+                var localSendPeer = _localSendPeers.Values.FirstOrDefault(peer => SameIp(peer.IpAddress, existing.IpAddress));
+                if (localSendPeer is not null)
+                {
+                    RegisterLocalSendPeer(localSendPeer);
+                }
             });
         }
 
@@ -1755,13 +1772,18 @@ namespace FileShare.Desktop.ViewModels
         /// <summary>把 LocalSend 设备并入设备列表（已存在则忽略）。</summary>
         private void RegisterLocalSendPeer(LocalSendPeer peer)
         {
-            if (!_localSendPeers.TryAdd(peer.DeviceId, peer))
+            _localSendPeers[peer.DeviceId] = peer;
+
+            if (Devices.Any(item => item.DeviceId == peer.DeviceId))
             {
                 return;
             }
 
-            if (Devices.Any(item => item.DeviceId == peer.DeviceId))
+            // 同一台机器通常同时开着 FileShare 与 LocalSend 端口：
+            // 已有同 IP 的 FileShare 条目时，保留信息更完整的 FileShare 设备，跳过 LocalSend 条目。
+            if (Devices.Any(item => !IsLocalSendDeviceId(item.DeviceId) && SameIp(item.IpAddress, peer.IpAddress)))
             {
+                _logger.LogDebug("IP {Ip} 已由 FileShare 设备呈现，跳过 LocalSend 设备 {Alias}", peer.IpAddress, peer.Alias);
                 return;
             }
 
@@ -1783,6 +1805,14 @@ namespace FileShare.Desktop.ViewModels
             Devices.Add(new DeviceItemViewModel(device, isFavorite: _settingsService.Current.IsFavorite(peer.DeviceId), isLocalSend: true));
             _logger.LogInformation("已把 LocalSend 设备加入列表: {Name} ({Ip}:{Port}, 类型={Type})", peer.Alias, peer.IpAddress, peer.Port, device.DeviceType);
         }
+
+        /// <summary>LocalSend 设备 ID 以固定前缀区分于 FileShare 协议设备。</summary>
+        private static bool IsLocalSendDeviceId(string deviceId) =>
+            deviceId.StartsWith("localsend:", StringComparison.Ordinal);
+
+        /// <summary>比较两个设备 IP 是否相同（用于同一设备双协议去重）。</summary>
+        private static bool SameIp(string? a, string? b) =>
+            !string.IsNullOrWhiteSpace(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>当前选中的设备是否是 LocalSend 设备。</summary>
         private LocalSendPeer? SelectedLocalSendPeer =>
