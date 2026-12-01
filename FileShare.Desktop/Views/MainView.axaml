@@ -113,8 +113,17 @@
                         SelectedItem="{Binding SelectedItem}">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <StackPanel VerticalAlignment="Center">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <TextBlock
+                                        Grid.Column="0"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        Classes="iconGlyph"
+                                        FontSize="18"
+                                        Foreground="{DynamicResource FsAccentBrush}"
+                                        Text="{Binding DeviceTypeGlyph}"
+                                        ToolTip.Tip="{Binding DeviceTypeText}" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock
                                             FontWeight="Bold"
                                             Text="{Binding DeviceName}" />
@@ -133,7 +142,7 @@
                                         </StackPanel>
                                     </StackPanel>
                                     <Button
-                                        Grid.Column="1"
+                                        Grid.Column="2"
                                         VerticalAlignment="Center"
                                         Classes="icon"
                                         Command="{Binding $parent[UserControl].DataContext.ToggleFavoriteCommand}"

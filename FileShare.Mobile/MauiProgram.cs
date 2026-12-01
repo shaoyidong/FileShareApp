@@ -140,6 +140,14 @@ public static class MauiProgram
                 }
             }
 
+            // 本机实际设备类型写回设置：LocalSend 互通按 settings.DeviceType 宣告类型，
+            // 若沿用默认 Desktop，手机/平板在官方 LocalSend 客户端上会被当成电脑。
+            if (settings.DeviceType != deviceType)
+            {
+                settingsService.Update(current => current.DeviceType = deviceType);
+                settings = settingsService.Current;
+            }
+
             var deviceName = string.IsNullOrWhiteSpace(settings.DeviceName)
                 ? Microsoft.Maui.Devices.DeviceInfo.Name
                 : settings.DeviceName;

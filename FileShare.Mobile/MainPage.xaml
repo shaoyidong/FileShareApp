@@ -82,7 +82,7 @@
                                     FontFamily="{x:Static f:FluentUI.FontFamily}"
                                     FontSize="22"
                                     HorizontalOptions="Center"
-                                    Text="{x:Static f:FluentUI.phone_24_regular}"
+                                    Text="{Binding LocalDeviceTypeGlyph}"
                                     TextColor="White"
                                     VerticalOptions="Center" />
                             </Border>

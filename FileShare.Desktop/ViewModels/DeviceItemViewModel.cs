@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FileShare.Core.Models;
+using FileShare.Desktop.Assets.Fonts;
 using Shyd.Prism.Localization;
 
 using Shyd.Prism.Mvvm;
@@ -39,6 +40,14 @@ public partial class DeviceItemViewModel : ViewModelBase
         _ => Loc.Get("桌面")
     };
 
+    /// <summary>设备类型对应的 Fluent 图标字形。</summary>
+    public string DeviceTypeGlyph => Device.DeviceType switch
+    {
+        DeviceType.Mobile => FluentUI.phone_24_regular,
+        DeviceType.Tablet => FluentUI.tablet_24_regular,
+        _ => FluentUI.desktop_24_regular
+    };
+
     /// <summary>第二行副标题：类型 · IP · 加密标记。</summary>
     public string MetaText => $"{DeviceTypeText} · {Device.IpAddress}"
                              + (Device.SupportsTls ? Loc.Get(" · 加密") : string.Empty);
@@ -63,6 +72,7 @@ public partial class DeviceItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(DeviceName));
         OnPropertyChanged(nameof(IpAddress));
         OnPropertyChanged(nameof(DeviceTypeText));
+        OnPropertyChanged(nameof(DeviceTypeGlyph));
         OnPropertyChanged(nameof(MetaText));
         OnPropertyChanged(nameof(CanFavorite));
     }

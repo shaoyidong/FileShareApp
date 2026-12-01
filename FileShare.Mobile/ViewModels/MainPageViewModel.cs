@@ -116,6 +116,9 @@ public partial class MainPageViewModel : ViewModelBase
     /// <summary>本机设备类型文案。</summary>
     public string LocalDeviceTypeText { get; }
 
+    /// <summary>本机设备类型对应的 Fluent 图标字形。</summary>
+    public string LocalDeviceTypeGlyph { get; }
+
     /// <summary>本机 IP 地址。</summary>
     public string LocalIpAddress { get; }
 
@@ -201,6 +204,13 @@ public partial class MainPageViewModel : ViewModelBase
             Core.Models.DeviceType.Tablet => L.Get("平板"),
             Core.Models.DeviceType.Desktop => L.Get("电脑"),
             _ => L.Get("设备")
+        };
+        LocalDeviceTypeGlyph = localDevice.DeviceType switch
+        {
+            Core.Models.DeviceType.Mobile => Fonts.FluentUI.phone_24_regular,
+            Core.Models.DeviceType.Tablet => Fonts.FluentUI.tablet_24_regular,
+            Core.Models.DeviceType.Desktop => Fonts.FluentUI.desktop_24_regular,
+            _ => Fonts.FluentUI.laptop_multiple_24_regular
         };
 
         Devices.CollectionChanged += (_, _) => UpdateListState();
