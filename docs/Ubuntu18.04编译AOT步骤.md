@@ -68,7 +68,10 @@ sudo apt install -y build-essential clang zlib1g-dev
 dotnet publish -c Release -r linux-x64 \
    --self-contained true \
    /p:PublishAot=true \
-   /p:PublishReadyToRun=true \
+   /p:PublishTrimmed=true \
+   /p:TrimMode=full \
+   /p:SuppressTrimAnalysisWarnings=false \
+   /p:IlcDehydrate=true \
    /p:DebugType=None \
    /p:DebugSymbols=false \
    -o "bin/Release/net10.0/publish/linux-x64/"
@@ -78,7 +81,7 @@ dotnet publish -c Release -r linux-x64 \
 
 - **AOT 编译**：提前编译 (Ahead-of-Time) 可以显著提高应用启动速度和减少内存占用。
 - **自包含部署**：`--self-contained true` 选项会将 .NET 运行时一起打包，使应用可以在没有安装 .NET 的系统上运行。
-- **ReadyToRun**：`/p:PublishReadyToRun=true` 选项会生成预先编译的代码，进一步提高启动性能。
 - **调试信息**：禁用调试信息可以减小输出文件大小。
+- **AOT / 裁剪 / dehydrate**：`PublishAot`、`PublishTrimmed`、`TrimMode=full`、`IlcDehydrate` 都在发布命令里显式指定，项目文件不再参与发布策略。
 
 编译完成后，可执行文件将位于 `bin/Release/net10.0/publish/linux-x64/` 目录中。

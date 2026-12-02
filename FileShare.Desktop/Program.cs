@@ -27,6 +27,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using System.Text;
 using System.Threading;
 
 namespace FileShare.Desktop
@@ -254,6 +255,29 @@ namespace FileShare.Desktop
             int written = 0, skipped = 0;
             var allLoaded = true;
 
+            // 先取每个内嵌库的长度（只读资源长度，不读内容，开销可忽略）。
+            var resourceLengths = new List<(string Name, long Length)>(nativeResources.Count);
+            foreach (var resourceName in nativeResources)
+            {
+                using var stream = assembly.GetManifestResourceStream(resourceName);
+                if (stream == null)
+                {
+                    File.AppendAllText(logPath, $"ERROR: Stream is null for {resourceName}\n");
+                    allLoaded = false;
+                    continue;
+                }
+
+                resourceLengths.Add((resourceName, stream.Length));
+            }
+
+            // 版本戳 = 构建身份（程序集 MVID）+ 每个内嵌库的名字/长度。
+            // 命中且磁盘文件长度都对得上时跳过逐字节比对——那是冷启动里最大的一笔纯 I/O。
+            // 重新构建 exe 或替换内嵌库都会改变签名，从而回落到完整校验/重新解压，
+            // 不会出现「换了库还在用旧文件」的老问题。
+            var stampPath = Path.Combine(nativeDir, ".native_stamp");
+            var stamp = BuildNativeStamp(assembly, resourceLengths);
+            var stampHit = IsStampHit(stampPath, stamp, nativeDir, resourceLengths, excludedOnLinux, logPath);
+
             foreach (var resourceName in nativeResources)
             {
                 var fileName = resourceName;
@@ -273,7 +297,13 @@ namespace FileShare.Desktop
                 //   明明换了原生库却仍按旧行为运行（曾因此把 ANGLE 的问题排查带偏）。
                 // - 也不必每次盲目覆盖：长度先比（O(1)），长度相同再按 64KB 分块比内容。
                 //   读比写便宜（写要建文件、落脏页、还可能被杀软扫一遍），内容一致时连一次写都不做。
-                if (!shouldSkipExtract)
+                if (stampHit)
+                {
+                    // 版本戳已确认过磁盘文件，直接进入加载，省掉读取/比对
+                    skipped++;
+                    File.AppendAllText(logPath, $"Stamp hit, verify skipped: {fileName}\n");
+                }
+                else if (!shouldSkipExtract)
                 {
                     using var stream = assembly.GetManifestResourceStream(resourceName);
                     if (stream == null)
@@ -326,14 +356,97 @@ namespace FileShare.Desktop
                 }
             }
 
+            // 只有完整校验通过才写戳；命中但加载失败则删掉旧戳，下次强制重新校验。
+            if (!stampHit)
+            {
+                if (allLoaded)
+                {
+                    TryWriteStamp(stampPath, stamp, logPath);
+                }
+            }
+            else if (!allLoaded)
+            {
+                try { File.Delete(stampPath); } catch { /* 下次重新校验即可 */ }
+            }
+
             extractionTimer.Stop();
             File.AppendAllText(logPath,
                 $"Extraction finished in {extractionTimer.ElapsedMilliseconds} ms " +
-                $"(written={written}, skipped={skipped})\n");
+                $"(written={written}, skipped={skipped}, stampHit={stampHit})\n");
             File.AppendAllText(logPath,
                 allLoaded ? "All native libraries loaded\n" : "Some native libraries FAILED to load\n");
 
             return allLoaded;
+        }
+
+        /// <summary>
+        /// 生成原生库版本戳：构建身份（程序集 MVID）+ 每个内嵌库的名字与长度。
+        /// 重新构建 exe 或替换内嵌库都会改变签名，从而让旧的原生库目录失效。
+        /// </summary>
+        private static string BuildNativeStamp(Assembly assembly, List<(string Name, long Length)> resources)
+        {
+            var sb = new StringBuilder();
+            sb.Append("v1|").Append(assembly.ManifestModule.ModuleVersionId);
+            foreach (var (Name, Length) in resources.OrderBy(x => x.Name, StringComparer.Ordinal))
+            {
+                sb.Append('|').Append(Name).Append(':').Append(Length);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 判断版本戳是否可命中：戳内容一致，且每个应解压的库都还在、长度也对得上。
+        /// Linux 上走系统 SQLite 的库不参与长度校验。
+        /// </summary>
+        private static bool IsStampHit(
+            string stampPath,
+            string stamp,
+            string nativeDir,
+            List<(string Name, long Length)> resources,
+            HashSet<string> excludedOnLinux,
+            string logPath)
+        {
+            try
+            {
+                if (!File.Exists(stampPath) || !string.Equals(File.ReadAllText(stampPath), stamp, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                foreach (var (Name, Length) in resources)
+                {
+                    if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && excludedOnLinux.Contains(Name))
+                    {
+                        continue;
+                    }
+
+                    var info = new FileInfo(Path.Combine(nativeDir, Name));
+                    if (!info.Exists || info.Length != Length)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                File.AppendAllText(logPath, $"WARN cannot read stamp: {ex.Message}\n");
+                return false;
+            }
+        }
+
+        /// <summary>写入版本戳；写失败不影响启动，下次仍会走完整校验。</summary>
+        private static void TryWriteStamp(string stampPath, string stamp, string logPath)
+        {
+            try
+            {
+                File.WriteAllText(stampPath, stamp);
+            }
+            catch (Exception ex)
+            {
+                File.AppendAllText(logPath, $"WARN cannot write stamp: {ex.Message}\n");
+            }
         }
 
         /// <summary>

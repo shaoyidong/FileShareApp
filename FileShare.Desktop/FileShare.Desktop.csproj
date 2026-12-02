@@ -18,12 +18,6 @@
 		</AssemblyAttribute>
 	</ItemGroup>
 
-	<!-- 仅发布时启用 AOT / Trim -->
-	<PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(_IsPublishing)' == 'true'">
-		<PublishAot>True</PublishAot>
-		<TrimMode>full</TrimMode>
-		<SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
-	</PropertyGroup>
 	<PropertyGroup Label="Avalonia">
 		<AvaloniaNameGeneratorAttachDevTools>False</AvaloniaNameGeneratorAttachDevTools>
 		<ApplicationIcon>Assets\logo.ico</ApplicationIcon>
