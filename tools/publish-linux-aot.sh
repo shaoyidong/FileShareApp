@@ -48,7 +48,10 @@ cd /tmp
     -c Release -r linux-x64 --self-contained true \
     -f net10.0 \
     /p:PublishAot=true \
-    /p:PublishReadyToRun=true \
+    /p:PublishTrimmed=true \
+    /p:TrimMode=full \
+    /p:SuppressTrimAnalysisWarnings=false \
+    /p:IlcDehydrate=true \
     /p:DebugType=None \
     /p:DebugSymbols=false \
     /p:RestoreSources="$LOCAL_FEED;https://api.nuget.org/v3/index.json" \

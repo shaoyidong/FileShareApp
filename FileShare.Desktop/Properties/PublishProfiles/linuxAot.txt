@@ -4,7 +4,12 @@ dotnet restore --runtime linux-x64
 dotnet publish -c Release -r linux-x64 --self-contained true \
   -f net10.0 \
   /p:PublishAot=true \
-  /p:PublishReadyToRun=true \
+  /p:PublishTrimmed=true \
+  /p:TrimMode=full \
+  /p:SuppressTrimAnalysisWarnings=false \
+  /p:IlcDehydrate=true \
   /p:DebugType=None \
   /p:DebugSymbols=false \
   -o "bin/Release/net10.0/publish/linux-x64/"
+
+发布策略全部在命令里显式给出，项目文件不再参与。
