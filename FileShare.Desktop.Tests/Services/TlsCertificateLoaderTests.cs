@@ -12,14 +12,21 @@ namespace FileShare.Desktop.Tests.Services;
 /// </summary>
 public class TlsCertificateLoaderTests
 {
-    [Fact(Skip = "本机密钥容器不可写（拒绝访问），mTLS 服务端需在普通用户环境验证；客户端 mTLS 已用真机验证")]
+    [Fact]
     public async Task LoadWithPrivateKey_CanBeUsedBySslStream_OnBothSides()
     {
         var (serverCertPem, serverKeyPem, serverFingerprint) = TlsCertificateGenerator.Generate();
         var (clientCertPem, clientKeyPem, clientFingerprint) = TlsCertificateGenerator.Generate();
 
         using var serverCertificate = TlsCertificateLoader.LoadWithPrivateKey(serverCertPem, serverKeyPem);
+        var serverEphemeral = TlsCertificateLoader.LastLoadUsedEphemeralKey;
         using var clientCertificate = TlsCertificateLoader.LoadWithPrivateKey(clientCertPem, clientKeyPem);
+
+        if (serverEphemeral || TlsCertificateLoader.LastLoadUsedEphemeralKey)
+        {
+            // 环境受限（密钥容器不可写，只能退化为内存临时密钥）时跳过；在密钥容器可用的环境会真正执行握手。
+            Assert.Skip("本机无法把私钥导入密钥容器（已退化为临时密钥），Schannel 不支持临时密钥做服务端 TLS");
+        }
 
         Assert.True(serverCertificate.HasPrivateKey);
         Assert.True(clientCertificate.HasPrivateKey);

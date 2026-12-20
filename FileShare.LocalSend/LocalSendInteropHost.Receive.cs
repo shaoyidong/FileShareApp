@@ -13,6 +13,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 
 namespace FileShare.LocalSend;
@@ -31,7 +32,7 @@ public sealed partial class LocalSendInteropHost
             // 发送方本身也是可回连的设备
             RegisterPeerFromDto(prepare.Ip, prepare.Info, "上传请求");
 
-            var senderId = "localsend:" +
+            var senderId = LocalSendDefaults.DeviceIdPrefix +
                            (string.IsNullOrWhiteSpace(prepare.Info.Fingerprint)
                                ? prepare.Ip.ToString()
                                : prepare.Info.Fingerprint);
@@ -247,13 +248,20 @@ public sealed partial class LocalSendInteropHost
             var targetPath = FileNameHelper.ResolveTargetPath(directory, fileName, FileNameConflictPolicy.Rename);
 
             var resultTx = new TaskCompletionSource<Result<Unit, string>>(TaskCreationOptions.RunContinuationsAsynchronously);
-            upload.TargetTx.TrySetResult(new FileUploadTarget.PathTarget(targetPath, resultTx));
+            // 写入端每落盘一块就上报累计字节数；通道只保留最近值（DropOldest），界面刷新慢不会反压传输。
+            var progressChannel = Channel.CreateBounded<ulong>(new BoundedChannelOptions(1)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = true
+            });
+            upload.TargetTx.TrySetResult(new FileUploadTarget.PathTarget(targetPath, resultTx, progressChannel));
 
             Report(ExternalTransferUpdate.For(transferId, fileName, fileSize,
                 TransferDirection.Receive, TransferStatus.Transferring,
                 senderId: peer.SenderId, savePath: targetPath));
 
-            _ = WatchProgressAsync(transferId, fileName, targetPath, fileSize, peer, resultTx.Task);
+            _ = WatchProgressAsync(transferId, fileName, targetPath, fileSize, peer, progressChannel.Reader, resultTx.Task);
             _ = WatchAsync(resultTx, targetPath, directory, fileName, transferId, fileSize, peer);
         }
         catch (Exception ex)
@@ -298,7 +306,7 @@ public sealed partial class LocalSendInteropHost
         }
         catch (Exception)
         {
-            // 握手失败也要清理
+            // 握手失败也要清理；结果类型是 Result，不会以异常结束，这里仅作任务边界兜底
         }
         finally
         {
@@ -310,50 +318,34 @@ public sealed partial class LocalSendInteropHost
                     File.Delete(tempPath);
                 }
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // 临时文件清理失败不影响消息本身
             }
         }
     }
 
-    /// <summary>轮询落盘文件大小，把接收进度刷到传输列表。</summary>
+    /// <summary>消费写入端上报的累计字节数，把接收进度刷到传输列表；通道关闭即结束。</summary>
     private async Task WatchProgressAsync(
         string transferId, string fileName, string targetPath,
-        long fileSize, PeerSessionInfo peer, Task completion)
+        long fileSize, PeerSessionInfo peer, ChannelReader<ulong> progressReader, Task completion)
     {
         try
         {
-            while (!completion.IsCompleted)
+            await foreach (var written in progressReader.ReadAllAsync().ConfigureAwait(false))
             {
-                await Task.Delay(250).ConfigureAwait(false);
-                if (completion.IsCompleted)
-                {
-                    break;
-                }
-
-                long written = 0;
-                try
-                {
-                    if (File.Exists(targetPath))
-                    {
-                        written = new FileInfo(targetPath).Length;
-                    }
-                }
-                catch
-                {
-                    // 文件尚未创建 / 正在写入，忽略本次采样
-                }
-
                 Report(ExternalTransferUpdate.For(transferId, fileName, fileSize,
                     TransferDirection.Receive, TransferStatus.Transferring,
-                    Math.Min(written, fileSize), peer.SenderId, targetPath));
+                    (long)Math.Min(written, (ulong)fileSize), peer.SenderId, targetPath));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // 进度上报失败不影响接收
+            _logger.LogDebug(ex, "上报 LocalSend 接收进度失败: {TransferId}", transferId);
         }
+
+        // 兜底：写入端异常退出时通道也会关闭；若结果已就绪但通道未上报完成态，由 WatchAsync 负责收尾。
+        await completion.ConfigureAwait(false);
     }
 
     private async Task WatchAsync(

@@ -139,7 +139,7 @@ public sealed class MulticastDiscoveryService : IDisposable
                     localAddr.GetAddressBytes());
                 await _udpClient.SendAsync(data.AsMemory(), ep,ct);
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
             {
                 // 某些虚拟接口可能发送失败，忽略
             }
@@ -203,7 +203,7 @@ public sealed class MulticastDiscoveryService : IDisposable
                         new MulticastOption(multicastAddr, localAddr));
                     LsLog.Trace($"      + {localAddr} 已加入 {multicastAddr}");
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is SocketException or ArgumentException or InvalidOperationException)
                 {
                     LsLog.Trace($"      - {localAddr} 加入失败: {ex.Message}");
                 }
@@ -228,7 +228,7 @@ public sealed class MulticastDiscoveryService : IDisposable
                 {
                     await SendAnnouncementAsync(listenToken);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException or ObjectDisposedException or JsonException)
                 {
                     LsLog.Trace($"    [组播] announce 循环异常: {ex.Message}");
                 }
@@ -380,7 +380,7 @@ public sealed class MulticastDiscoveryService : IDisposable
             {
                 // 仅 5 秒空闲超时：继续下一轮，避免组播发现因无人发包而静默停止
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is SocketException or IOException)
             {
                 LsLog.Trace($"    [组播] 接收循环异常: {ex.Message}");
                 try
@@ -426,7 +426,7 @@ public sealed class MulticastDiscoveryService : IDisposable
                 LsLog.Trace($"    [组播] TCP 响应 {peer.Alias} ({peer.IP}) 成功");
                 return;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is Http.Client.ClientError or JsonException or InvalidOperationException or OperationCanceledException or ObjectDisposedException or IOException)
             {
                 LsLog.Trace($"    [组播] TCP 响应 {peer.Alias} ({peer.IP}) 失败: {ex.Message} → 回退 UDP");
             }
@@ -441,7 +441,7 @@ public sealed class MulticastDiscoveryService : IDisposable
 
             await SendMulticastOnAllInterfacesAsync(data, ct);
         }
-        catch
+        catch (Exception ex) when (ex is SocketException or IOException or JsonException or InvalidOperationException)
         {
             // 忽略 UDP 响应失败
         }

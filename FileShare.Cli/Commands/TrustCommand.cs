@@ -211,7 +211,7 @@ internal static class TrustCommand
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
         {
             // 损坏文件按空库处理
         }

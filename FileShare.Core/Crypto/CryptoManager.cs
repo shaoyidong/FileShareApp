@@ -1,4 +1,5 @@
 using FileShare.Crypto;
+using System.Security.Cryptography;
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -20,6 +21,7 @@ namespace FileShare.Core.Crypto
 
         public TlsCertificateStorageFormat StorageFormat { get; set; } = TlsCertificateStorageFormat.Pfx;
 
+        /// <summary>进程级默认实例（兼容旧调用点）；新代码应通过构造函数注入独立的 <see cref="CryptoManager"/>。</summary>
         public static CryptoManager Instance => _instance.Value;
 
         /// <summary>Ed25519 签名密钥</summary>
@@ -42,9 +44,13 @@ namespace FileShare.Core.Crypto
             return _x509Certificate2;
         }
 
-        private CryptoManager()
+        /// <summary>
+        /// 创建加密管理器。默认使用应用数据目录；测试或需要隔离密钥材料时可通过
+        /// <paramref name="baseDirectory"/> 指定独立目录（避免依赖进程级单例）。
+        /// </summary>
+        public CryptoManager(string? baseDirectory = null)
         {
-            _baseDir = Services.AppPaths.GetCryptoDirectory();
+            _baseDir = baseDirectory ?? Services.AppPaths.GetCryptoDirectory();
             Directory.CreateDirectory(_baseDir);
 
             // 初始化所有组件
@@ -77,8 +83,9 @@ namespace FileShare.Core.Crypto
                     var pem = File.ReadAllText(keyPath);
                     return SigningTokenKey.ParsePrivateKey(pem);
                 }
-                catch
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or FormatException or InvalidDataException or ArgumentException)
                 {
+                    // 密钥文件损坏或无法解析：删除后重新生成
                     File.Delete(keyPath);
                 }
             }
@@ -109,8 +116,9 @@ namespace FileShare.Core.Crypto
                 {
                     return TlsCertificate.FromPfx(File.ReadAllBytes(pfxPath), PfxPassword);
                 }
-                catch
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or FormatException or InvalidDataException or ArgumentException)
                 {
+                    // 证书文件损坏或密码不匹配：删除后重新生成
                     File.Delete(pfxPath);
                 }
             }
@@ -133,8 +141,9 @@ namespace FileShare.Core.Crypto
                     var keyPem1 = File.ReadAllText(keyPath);
                     return TlsCertificate.FromPem(certPem1, keyPem1);
                 }
-                catch
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or FormatException or InvalidDataException or ArgumentException)
                 {
+                    // PEM 文件损坏或不成对：删除后重新生成
                     File.Delete(certPath);
                     File.Delete(keyPath);
                 }

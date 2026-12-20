@@ -28,7 +28,7 @@ public partial class SendQueueItemViewModel : ViewModelBase
                 size = info.Length;
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // 大小只用于展示
         }

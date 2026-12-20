@@ -70,9 +70,9 @@ public abstract class FileContent
                         ArrayPool<byte>.Shared.Return(buffer);
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException or ChannelClosedException)
                 {
-                    // 读取失败：以异常完成通道，让下游感知错误。
+                    // 读取失败或下游已关闭：以异常完成通道，让下游感知错误。
                     channel.Writer.TryComplete(ex);
                     return;
                 }

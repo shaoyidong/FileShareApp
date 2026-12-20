@@ -45,7 +45,7 @@ public static class UiLanguagePreference
                 ? value.GetString()
                 : null;
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             return null;
         }

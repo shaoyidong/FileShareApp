@@ -111,7 +111,8 @@ public class FileShareServiceManager : IFileShareServiceManager
                 options.TlsEnabled,
                 loggerFactory,
                 options.ConflictPolicy,
-                options.UploadLimitKBps);
+                options.UploadLimitKBps,
+                options.CryptoManager);
 
         // 手动直连 / 网段扫描（跨子网与广播被拦截场景的兜底方案）
         _probeService = dependencies?.Probe

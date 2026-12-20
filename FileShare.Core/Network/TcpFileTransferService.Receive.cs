@@ -122,14 +122,15 @@ public partial class TcpFileTransferService
     }
 
     /// <summary>
-    /// 处理文件数据
+    /// 处理文件数据。返回 <c>true</c> 表示已收到完整数据并进入等待校验阶段（同一连接可继续读后续帧）；
+    /// 返回 <c>false</c> 表示本连接已不可继续复用（失败/取消后发送端可能仍在写文件原始字节，继续按帧读取会读到失步数据）。
     /// </summary>
-    private async Task HandleFileData(Stream stream, TransferRequest request, CancellationToken cancellationToken = default)
+    private async Task<bool> HandleFileData(Stream stream, TransferRequest request, CancellationToken cancellationToken = default)
     {
         if (!_registry.TryGet(request.TransferId, out var transferInfo))
         {
             await TransferFrameCodec.SendErrorResponseAsync(request.TransferId, stream, "传输不存在", cancellationToken).ConfigureAwait(false);
-            return;
+            return false;
         }
 
         // 目标路径：优先复用请求阶段算好的结果（续传要求两边指向同一个 .part）
@@ -165,7 +166,8 @@ public partial class TcpFileTransferService
                 _logger.LogDebug(ex, "发送磁盘空间不足响应失败");
             }
 
-            return;
+            _registry.Release(request.TransferId);
+            return false;
         }
 
         transferInfo.SavePath = targetDirectory;
@@ -241,7 +243,7 @@ public partial class TcpFileTransferService
             if (cts.Token.IsCancellationRequested)
             {
                 await OnReceiverCancelled(stream, transferInfo).ConfigureAwait(false);
-                return;
+                return false;
             }
 
             // 检查传输进度是否达到100%
@@ -256,6 +258,7 @@ public partial class TcpFileTransferService
 
                 // 启动超时监控（见下文）
                 _ = MonitorChecksumTimeout(transferInfo, cts.Token);
+                return true;
             }
             else
             {
@@ -271,17 +274,20 @@ public partial class TcpFileTransferService
                 {
                     _logger.LogDebug(ex, "发送传输中断响应失败");
                 }
+
+                return false;
             }
         }
         catch (OperationCanceledException)
         {
             await OnReceiverCancelled(stream, transferInfo).ConfigureAwait(false);
-            return;
+            return false;
         }
         catch (Exception ex)
         {
             transferInfo.Status = TransferStatus.Failed;
             OnTransferCompleted?.Invoke(transferInfo, $"异常: {ex.Message}");
+            _logger.LogError(ex, "接收文件数据失败: {FileName}", request.FileName);
 
             try
             {
@@ -291,6 +297,8 @@ public partial class TcpFileTransferService
             {
                 _logger.LogDebug(sendEx, "发送接收失败响应失败");
             }
+
+            return false;
         }
         finally
         {

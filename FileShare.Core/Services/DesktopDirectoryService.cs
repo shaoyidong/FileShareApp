@@ -21,7 +21,12 @@ namespace FileShare.Core.Services
 
         private string GetDownloadsPathWindows()
         {
-            SHGetKnownFolderPath(FolderDownloads, 0, IntPtr.Zero, out string path);
+            var hr = SHGetKnownFolderPath(FolderDownloads, 0, IntPtr.Zero, out string path);
+            if (hr != 0)
+            {
+                throw new System.ComponentModel.Win32Exception(hr);
+            }
+
             return path;
         }
 
@@ -35,7 +40,7 @@ namespace FileShare.Core.Services
                 {
                     return GetDownloadsPathWindows();
                 }
-                catch
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or System.Runtime.InteropServices.MarshalDirectiveException or InvalidOperationException)
                 {
                     // API调用失败，回退到备用方案
                 }

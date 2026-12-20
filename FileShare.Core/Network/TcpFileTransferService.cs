@@ -42,6 +42,9 @@ public partial class TcpFileTransferService : IFileTransferService
     private const int ReadTimeoutMs = 30000; // 读取操作超时时间
     private const int DefaultGracefulShutdownTimeoutMs = 3000; // 优雅关闭默认等待时间
     private const int SendChannelCapacity = 4; // 发送管道容量（提供背压 + 读写重叠）
+    private const int AcceptBackoffMinMs = 50; // accept 失败后的最小退避间隔
+    private const int AcceptBackoffMaxMs = 1000; // accept 失败后的最大退避间隔
+    private const int AcceptFailureLimit = 100; // 连续 accept 失败上限（超过后判定监听器失效）
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromMilliseconds(REQUEST_TIMEOUT_MS);
 
     private readonly int _port;
@@ -110,7 +113,8 @@ public partial class TcpFileTransferService : IFileTransferService
         bool tlsEnabled = false,
         ILoggerFactory? loggerFactory = null,
         FileNameConflictPolicy conflictPolicy = FileNameConflictPolicy.Rename,
-        int rateLimitKBps = 0)
+        int rateLimitKBps = 0,
+        CryptoManager? cryptoManager = null)
     {
         _port = port;
         _listener = new TcpListener(IPAddress.Any, port);
@@ -121,7 +125,7 @@ public partial class TcpFileTransferService : IFileTransferService
         _progress = new TransferProgressTracker();
         _rateLimiter = new TransferRateLimiter(rateLimitKBps > 0 ? rateLimitKBps * 1024 : 0);
         _fileStore = new ReceiveFileStore(directoryService, conflictPolicy, _logger);
-        _tls = TlsTransferChannel.Create(tlsEnabled, _logger);
+        _tls = TlsTransferChannel.Create(tlsEnabled, _logger, cryptoManager);
     }
 
     /// <summary>
@@ -202,7 +206,7 @@ public partial class TcpFileTransferService : IFileTransferService
         {
             _listener.Stop();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
         {
             _logger.LogWarning(ex, "停止监听器时出错");
         }
@@ -287,7 +291,7 @@ public partial class TcpFileTransferService : IFileTransferService
         {
             _listener.Stop();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
         {
             // 监听器可能未启动或已停止，忽略
         }
@@ -314,46 +318,99 @@ public partial class TcpFileTransferService : IFileTransferService
     /// </summary>
     private async Task AcceptConnectionsAsync(CancellationToken cancellationToken)
     {
-        try
-        {
-            while (!cancellationToken.IsCancellationRequested && !_isStopping)
-            {
-                var client = await _listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+        var consecutiveFailures = 0;
 
-                // 解析远端IP用于每IP限流；名额不足时直接拒绝
-                string? remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString();
-                var lease = _connectionLimiter.TryAcquire(remoteIp);
-                if (lease is null)
+        while (!cancellationToken.IsCancellationRequested && !_isStopping)
+        {
+            TcpClient client;
+            try
+            {
+                client = await _listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+                consecutiveFailures = 0;
+            }
+            catch (Exception ex) when (IsShutdownCancellation(ex))
+            {
+                // 服务停止 / 应用退出时取消令牌会打断 Accept：
+                // .NET 在部分平台把取消包装成 SocketException(125 OperationCanceled)，
+                // 属于正常关闭流程，不能记成 Error 吓人。
+                _logger.LogDebug(ex, "接受连接已取消（服务停止）");
+                break;
+            }
+            catch (Exception ex)
+            {
+                // 与上游 accept_resilience 对齐：连接级瞬时错误（对端在握手前 RST/中止）立即重试；
+                // 资源耗尽/未知错误指数退避，避免监听器异常时 accept 循环空转占满 CPU；
+                // 连续失败达到阈值后判定监听器失效，停止循环而不是无限刷日志。
+                consecutiveFailures++;
+                if (consecutiveFailures >= AcceptFailureLimit)
                 {
-                    CloseQuietly(client);
+                    _logger.LogCritical(ex, "接受连接连续失败 {Count} 次，停止接受新连接", consecutiveFailures);
+                    break;
+                }
+
+                if (IsTransientAcceptError(ex))
+                {
+                    _logger.LogDebug(ex, "接受连接出现瞬时错误（第 {Count} 次），立即重试", consecutiveFailures);
                     continue;
                 }
 
-                _ = Task.Run(async () =>
+                var delayMs = Math.Min(AcceptBackoffMinMs * (1 << Math.Min(consecutiveFailures - 1, 10)), AcceptBackoffMaxMs);
+                _logger.LogWarning(ex, "接受连接失败（第 {Count} 次），{Delay}ms 后重试", consecutiveFailures, delayMs);
+                try
                 {
-                    try
-                    {
-                        await HandleClientAsync(client, cancellationToken).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        lease.Dispose();
-                    }
-                }, cancellationToken);
+                    await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
+                continue;
             }
-        }
-        catch (Exception ex) when (IsShutdownCancellation(ex))
-        {
-            // 服务停止 / 应用退出时取消令牌会打断 Accept：
-            // .NET 在部分平台把取消包装成 SocketException(125 OperationCanceled)，
-            // 属于正常关闭流程，不能记成 Error 吓人。
-            _logger.LogDebug(ex, "接受连接已取消（服务停止）");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "接受连接失败");
+
+            // 解析远端IP用于每IP限流；名额不足时直接拒绝
+            string? remoteIp = null;
+            try
+            {
+                remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString();
+            }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException or IOException)
+            {
+                // 对端在 accept 后立即断开时取不到端点：按无 IP 计入总限额，后续读取会自然失败
+                _logger.LogDebug(ex, "读取新连接远端地址失败");
+            }
+
+            var lease = _connectionLimiter.TryAcquire(remoteIp);
+            if (lease is null)
+            {
+                CloseQuietly(client);
+                continue;
+            }
+
+            // 注意：这里不把 cancellationToken 传给 Task.Run。若令牌在排队期间已取消，
+            // 委托不会执行，finally 中的 lease.Dispose 也不会运行，导致连接名额泄漏。
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await HandleClientAsync(client, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    lease.Dispose();
+                }
+            }, CancellationToken.None);
         }
     }
+
+    /// <summary>连接级瞬时错误：对端在 accept 完成前中止/重置，对监听器无影响，可立即重试。</summary>
+    internal static bool IsTransientAcceptError(Exception ex) =>
+        ex is SocketException
+        {
+            SocketErrorCode: SocketError.ConnectionAborted
+                or SocketError.ConnectionReset
+                or SocketError.Interrupted
+        };
 
     /// <summary>关闭一个被拒绝的连接；对端已断开时忽略异常。</summary>
     private void CloseQuietly(TcpClient client)
@@ -363,7 +420,7 @@ public partial class TcpFileTransferService : IFileTransferService
             client.Close();
             client.Dispose();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException or IOException)
         {
             _logger.LogDebug(ex, "关闭被拒绝的连接时出错");
         }
@@ -415,7 +472,7 @@ public partial class TcpFileTransferService : IFileTransferService
                             readCts.CancelAfter(ReadTimeoutMs);
 
                             var headerBytes = await TransferFrameCodec.ReadExactlyAsync(stream, 4, readCts.Token).ConfigureAwait(false);
-                            if (headerBytes.Length == 0) break;
+                            if (headerBytes.Length < 4) break;
 
                             var headerLength = BitConverter.ToInt32(headerBytes, 0);
                             if (headerLength <= 0 || headerLength > TransferFrameCodec.MaxFrameBytes)
@@ -460,7 +517,12 @@ public partial class TcpFileTransferService : IFileTransferService
                                         await HandleSendFileRequest(stream, request, cancellationToken).ConfigureAwait(false);
                                         break;
                                     case TransferRequestType.SendFileData:
-                                        await HandleFileData(stream, request, cancellationToken).ConfigureAwait(false);
+                                        if (!await HandleFileData(stream, request, cancellationToken).ConfigureAwait(false))
+                                        {
+                                            // 数据阶段失败后发送端可能仍在写文件原始字节，继续按帧头读取会把文件数据误当请求头；
+                                            // 直接关闭连接，让发送端通过已发出的错误响应感知失败。
+                                            return;
+                                        }
                                         break;
                                     case TransferRequestType.FileChecksum:
                                         await HandleFileChecksumRequest(stream, request, cancellationToken).ConfigureAwait(false);

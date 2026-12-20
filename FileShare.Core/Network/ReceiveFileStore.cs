@@ -124,7 +124,7 @@ internal sealed class ReceiveFileStore
 
             return drive.AvailableFreeSpace > requiredBytes + FreeSpaceMargin;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             // 网络路径、权限受限等情况无法判断，交给后续写入去报错
             _logger.LogDebug(ex, "无法判断目录可用空间，跳过预检: {Directory}", directory);
@@ -160,7 +160,7 @@ internal sealed class ReceiveFileStore
             _logger.LogDebug("文件已保存: {Path}", finalPath);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             _logger.LogError(ex, "提交接收文件失败: {Part} -> {Final}", partPath, finalPath);
             DeleteQuietly(partPath);
@@ -185,7 +185,7 @@ internal sealed class ReceiveFileStore
                 File.Delete(path);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogDebug(ex, "删除临时文件失败: {Path}", path);
         }

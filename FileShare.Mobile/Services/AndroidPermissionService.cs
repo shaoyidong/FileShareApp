@@ -10,7 +10,37 @@ using System.Runtime.Versioning;
 
 public class AndroidPermissionService : IPermissionService
 {
-    public async Task<bool> RequestStoragePermissionAsync()
+    /// <summary>Android 11+ 可申请「所有文件访问权限」以直接写公共存储目录。</summary>
+    public bool SupportsAllFilesAccess => OperatingSystem.IsAndroidVersionAtLeast(30);
+
+    /// <summary>「所有文件访问权限」当前是否已开启。</summary>
+    public bool IsAllFilesAccessGranted => AllFilesAccessRequest.IsGranted();
+
+    /// <summary>跳转系统「所有文件访问权限」设置页并等待返回结果。</summary>
+    public Task<bool> RequestAllFilesAccessAsync() => AllFilesAccessRequest.RequestAsync();
+
+    public Task<bool> RequestStoragePermissionAsync()
+    {
+        // Android 11+ 直写公共目录由 MANAGE_EXTERNAL_STORAGE 决定，旧运行时权限已不再授予该能力
+        if (SupportsAllFilesAccess)
+        {
+            return RequestAllFilesAccessAsync();
+        }
+
+        return RequestLegacyStoragePermissionAsync();
+    }
+
+    public Task<bool> CheckStoragePermissionAsync()
+    {
+        if (SupportsAllFilesAccess)
+        {
+            return Task.FromResult(IsAllFilesAccessGranted);
+        }
+
+        return CheckLegacyStoragePermissionAsync();
+    }
+
+    private static async Task<bool> RequestLegacyStoragePermissionAsync()
     {
         try
         {
@@ -19,22 +49,22 @@ public class AndroidPermissionService : IPermissionService
             {
                 return false;
             }
-            
+
             status = await Permissions.RequestAsync<Permissions.StorageWrite>();
             if (status != PermissionStatus.Granted)
             {
                 return false;
             }
-            
+
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is PermissionException or NotSupportedException or InvalidOperationException)
         {
             return false;
         }
     }
-    
-    public async Task<bool> CheckStoragePermissionAsync()
+
+    private static async Task<bool> CheckLegacyStoragePermissionAsync()
     {
         try
         {
@@ -43,21 +73,21 @@ public class AndroidPermissionService : IPermissionService
             {
                 return false;
             }
-            
+
             status = await Permissions.CheckStatusAsync<Permissions.StorageWrite>();
             if (status != PermissionStatus.Granted)
             {
                 return false;
             }
-            
+
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is PermissionException or NotSupportedException or InvalidOperationException)
         {
             return false;
         }
     }
-    
+
     public Task<bool> RequestQueryAllPackagesPermissionAsync()
     {
         // QUERY_ALL_PACKAGES权限在Android 11+上需要在AndroidManifest.xml中声明
@@ -65,7 +95,7 @@ public class AndroidPermissionService : IPermissionService
         // 这里默认返回true，因为我们已经在AndroidManifest.xml中添加了该权限
         return Task.FromResult(true);
     }
-    
+
     public Task<bool> CheckQueryAllPackagesPermissionAsync()
     {
         // 默认返回true，因为我们已经在AndroidManifest.xml中添加了该权限
@@ -91,7 +121,7 @@ public class AndroidPermissionService : IPermissionService
 
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is PermissionException or NotSupportedException or InvalidOperationException)
         {
             return false;
         }
@@ -116,7 +146,7 @@ public class AndroidPermissionService : IPermissionService
 
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is PermissionException or NotSupportedException or InvalidOperationException)
         {
             return false;
         }

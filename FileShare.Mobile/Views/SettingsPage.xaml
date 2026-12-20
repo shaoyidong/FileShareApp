@@ -90,6 +90,50 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <!--  存储权限（仅 Android 11+ 显示）  -->
+                <VerticalStackLayout IsVisible="{Binding IsAllFilesAccessSupported}" Spacing="16">
+                    <Label
+                        Margin="2,4,0,0"
+                        FontAttributes="Bold"
+                        FontSize="14"
+                        Text="{loc:Tr 存储权限}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Border
+                        Padding="16"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                        StrokeShape="RoundRectangle 18"
+                        StrokeThickness="1">
+                        <VerticalStackLayout Spacing="12">
+                            <VerticalStackLayout Spacing="4">
+                                <Label
+                                    FontSize="15"
+                                    Text="{loc:Tr 所有文件访问权限}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label
+                                    FontSize="12"
+                                    Text="{Binding AllFilesAccessStatusText}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label
+                                    FontSize="12"
+                                    Text="{loc:Tr 开启后，接收的照片、视频和文件会直接保存到相册、下载等公共目录；未开启时保存到应用专属目录（文件管理器不易找到）。}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                            </VerticalStackLayout>
+                            <Button
+                                Padding="16,0"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}"
+                                Command="{Binding RequestAllFilesAccessCommand}"
+                                CornerRadius="18"
+                                FontSize="13"
+                                HeightRequest="38"
+                                HorizontalOptions="Start"
+                                IsVisible="{Binding NeedsAllFilesAccess}"
+                                Text="{loc:Tr 去开启}"
+                                TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
                 <!--  传输  -->
                 <Label
                     Margin="2,4,0,0"

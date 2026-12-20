@@ -196,7 +196,7 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
         {
             await SendGoodbyeAsync().ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException or OperationCanceledException or InvalidOperationException)
         {
             _logger.LogDebug(ex, "发送下线公告失败（对端可能延迟移除本设备）");
         }
@@ -204,7 +204,7 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
         if (_announceLoopTask != null)
         {
             try { await _announceLoopTask.ConfigureAwait(false); }
-            catch (Exception ex) { _logger.LogDebug(ex, "等待公告循环结束时出错"); }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { _logger.LogDebug(ex, "等待公告循环结束时出错"); }
             _announceLoopTask = null;
         }
 
@@ -249,7 +249,7 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
             {
                 break;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException)
             {
                 if (!cancellationToken.IsCancellationRequested && !_isDisposed)
                 {
@@ -316,7 +316,7 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
             {
                 break;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
             {
                 if (!cancellationToken.IsCancellationRequested && !_isDisposed)
                 {
@@ -556,7 +556,7 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
             {
                 client.JoinMulticastGroup(group, localAddress);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is SocketException or ArgumentException or InvalidOperationException)
             {
                 _logger.LogDebug(ex, "在 {Address} 上加入组播组失败", localAddress);
             }
@@ -588,7 +588,7 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
                 }
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
         {
             _logger.LogWarning(ex, "枚举网卡广播地址失败");
         }
@@ -654,7 +654,7 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
             _udpClient.Close();
             _udpClient.Dispose();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
         {
             _logger.LogDebug(ex, "关闭 UDP 发现套接字失败");
         }

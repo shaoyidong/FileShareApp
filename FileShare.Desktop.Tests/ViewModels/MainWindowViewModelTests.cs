@@ -77,17 +77,17 @@ namespace FileShare.Desktop.Tests.ViewModels
             // Arrange & Act - 已在构造函数中完成
 
             // Assert
-            Assert.NotNull(_viewModel.Devices);
-            Assert.NotNull(_viewModel.TransferTasks);
-            Assert.NotNull(_viewModel.SentTransferTasks);
-            Assert.NotNull(_viewModel.ReceivedTransferTasks);
-            Assert.NotNull(_viewModel.RefreshDevicesCommand);
-            Assert.NotNull(_viewModel.SendFileCommand);
-            Assert.NotNull(_viewModel.AcceptTransferCommand);
-            Assert.NotNull(_viewModel.RejectTransferCommand);
-            Assert.NotNull(_viewModel.RemoveTransferCommand);
+            Assert.NotNull(_viewModel.DeviceList.Devices);
+            Assert.NotNull(_viewModel.TransferList.TransferTasks);
+            Assert.NotNull(_viewModel.TransferList.SentTransferTasks);
+            Assert.NotNull(_viewModel.TransferList.ReceivedTransferTasks);
+            Assert.NotNull(_viewModel.DeviceList.RefreshDevicesCommand);
+            Assert.NotNull(_viewModel.Sender.SendFileCommand);
+            Assert.NotNull(_viewModel.TransferList.AcceptTransferCommand);
+            Assert.NotNull(_viewModel.TransferList.RejectTransferCommand);
+            Assert.NotNull(_viewModel.TransferList.RemoveTransferCommand);
             Assert.Equal("准备就绪", _viewModel.StatusMessage);
-            Assert.False(_viewModel.IsScanning);
+            Assert.False(_viewModel.DeviceList.IsScanning);
         }
 
         [Fact]
@@ -97,7 +97,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             var initialStatus = _viewModel.StatusMessage;
 
             // Act
-            _viewModel.RefreshDevicesCommand.Execute(null);
+            _viewModel.DeviceList.RefreshDevicesCommand.Execute(null);
 
             // Assert
             Assert.NotEqual(initialStatus, _viewModel.StatusMessage);
@@ -123,7 +123,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnDeviceDiscovered += null, remoteDevice);
 
             // Assert
-            Assert.Contains(_viewModel.Devices, d => d.DeviceId == "remote-device-1");
+            Assert.Contains(_viewModel.DeviceList.Devices, d => d.DeviceId == "remote-device-1");
         }
 
         [Fact]
@@ -145,10 +145,10 @@ namespace FileShare.Desktop.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, transferInfo);
 
             // Assert
-            Assert.Single(_viewModel.TransferTasks);
-            Assert.Single(_viewModel.SentTransferTasks);
-            Assert.Empty(_viewModel.ReceivedTransferTasks);
-            Assert.Equal("test-transfer-1", _viewModel.TransferTasks[0].TransferId);
+            Assert.Single(_viewModel.TransferList.TransferTasks);
+            Assert.Single(_viewModel.TransferList.SentTransferTasks);
+            Assert.Empty(_viewModel.TransferList.ReceivedTransferTasks);
+            Assert.Equal("test-transfer-1", _viewModel.TransferList.TransferTasks[0].TransferId);
         }
 
         [Fact]
@@ -183,8 +183,8 @@ namespace FileShare.Desktop.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferProgressUpdated += null, updatedTransferInfo);
 
             // Assert
-            Assert.Single(_viewModel.TransferTasks);
-            var transferTask = _viewModel.TransferTasks[0];
+            Assert.Single(_viewModel.TransferList.TransferTasks);
+            var transferTask = _viewModel.TransferList.TransferTasks[0];
             Assert.Equal(TransferStatus.Transferring, transferTask.Status);
             Assert.Equal(512, transferTask.TransferredSize);
             Assert.Equal(50, transferTask.ProgressPercentage);
@@ -224,8 +224,8 @@ namespace FileShare.Desktop.Tests.ViewModels
 #pragma warning restore CS8625
 
             // Assert
-            Assert.Single(_viewModel.TransferTasks);
-            var transferTask = _viewModel.TransferTasks[0];
+            Assert.Single(_viewModel.TransferList.TransferTasks);
+            var transferTask = _viewModel.TransferList.TransferTasks[0];
             Assert.Equal(TransferStatus.Completed, transferTask.Status);
             Assert.Equal(1024, transferTask.TransferredSize);
             Assert.Equal(100, transferTask.ProgressPercentage);
@@ -243,7 +243,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
 
             // Act
-            _viewModel.RejectTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RejectTransferCommand.Execute(transferViewModel);
 
             // Assert
             _mockServiceManager.Verify(m => m.HandleTransferRequest("test-transfer-1", false, null), Times.Once);
@@ -262,30 +262,30 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
 
             // 添加到任务列表
-            _viewModel.TransferTasks.Add(transferViewModel);
-            _viewModel.SentTransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.TransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
             // Act
-            _viewModel.RemoveTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
 
             // Assert
             _mockServiceManager.Verify(m => m.CancelTransfer("test-transfer-1"), Times.Once);
-            Assert.Empty(_viewModel.TransferTasks);
-            Assert.Empty(_viewModel.SentTransferTasks);
+            Assert.Empty(_viewModel.TransferList.TransferTasks);
+            Assert.Empty(_viewModel.TransferList.SentTransferTasks);
         }
 
         [Fact]
         public async Task SendFileCommand_No_Device_Selected_Shows_Error_Message()
         {
             // Arrange
-            _viewModel.SelectedDevice = null;
+            _viewModel.DeviceList.SelectedDevice = null;
             var initialStatus = _viewModel.StatusMessage;
 
             // Act
-            _viewModel.SendFileCommand.Execute(null);
+            _viewModel.Sender.SendFileCommand.Execute(null);
 
             // 等待异步操作完成
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _viewModel.StatusMessage == "请先选择目标设备");
 
             // Assert
             Assert.Equal("请先选择目标设备", _viewModel.StatusMessage);
@@ -314,10 +314,10 @@ namespace FileShare.Desktop.Tests.ViewModels
                 .ReturnsAsync(new List<IStorageFolder> { mockFolder.Object });
 
             // Act
-            _viewModel.AcceptTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.AcceptTransferCommand.Execute(transferViewModel);
 
             // 等待异步操作完成
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _viewModel.StatusMessage.StartsWith("开始接收文件:", StringComparison.Ordinal));
 
             // Assert
             // 保存目录会补上末尾分隔符（GetSafePath 的既定行为），期望值需一致
@@ -339,23 +339,23 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
 
             // 添加到任务列表
-            _viewModel.TransferTasks.Add(transferViewModel);
-            _viewModel.SentTransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.TransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
             // 模拟对话框返回true（用户确认移除）
             _mockDialogService.Setup(d => d.ShowConfirmationDialogAsync("移除确认", "正在传输中，确定要移除吗？"))
                 .ReturnsAsync(true);
 
             // Act
-            _viewModel.RemoveTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
 
             // 等待异步操作完成
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _viewModel.TransferList.TransferTasks.Count == 0 && _viewModel.TransferList.SentTransferTasks.Count == 0);
 
             // Assert
             _mockServiceManager.Verify(m => m.CancelTransfer("test-transfer-1"), Times.Once);
-            Assert.Empty(_viewModel.TransferTasks);
-            Assert.Empty(_viewModel.SentTransferTasks);
+            Assert.Empty(_viewModel.TransferList.TransferTasks);
+            Assert.Empty(_viewModel.TransferList.SentTransferTasks);
         }
 
         [Fact]
@@ -371,20 +371,20 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
 
             // 添加到任务列表
-            _viewModel.TransferTasks.Add(transferViewModel);
-            _viewModel.SentTransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.TransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
             // Act
-            _viewModel.RemoveTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
 
             // 等待异步操作完成
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _viewModel.TransferList.TransferTasks.Count == 0 && _viewModel.TransferList.SentTransferTasks.Count == 0);
 
             // Assert
             // 对于已完成的任务，不应该调用CancelTransfer
             _mockServiceManager.Verify(m => m.CancelTransfer(It.IsAny<string>()), Times.Never);
-            Assert.Empty(_viewModel.TransferTasks);
-            Assert.Empty(_viewModel.SentTransferTasks);
+            Assert.Empty(_viewModel.TransferList.TransferTasks);
+            Assert.Empty(_viewModel.TransferList.SentTransferTasks);
         }
 
         [Fact]
@@ -400,20 +400,20 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
 
             // 添加到任务列表
-            _viewModel.TransferTasks.Add(transferViewModel);
-            _viewModel.SentTransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.TransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
             // Act
-            _viewModel.RemoveTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
 
             // 等待异步操作完成
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _viewModel.TransferList.TransferTasks.Count == 0 && _viewModel.TransferList.SentTransferTasks.Count == 0);
 
             // Assert
             // 对于失败的任务，不应该调用CancelTransfer
             _mockServiceManager.Verify(m => m.CancelTransfer(It.IsAny<string>()), Times.Never);
-            Assert.Empty(_viewModel.TransferTasks);
-            Assert.Empty(_viewModel.SentTransferTasks);
+            Assert.Empty(_viewModel.TransferList.TransferTasks);
+            Assert.Empty(_viewModel.TransferList.SentTransferTasks);
         }
 
         [Fact]
@@ -428,7 +428,7 @@ namespace FileShare.Desktop.Tests.ViewModels
                 Port = 5237,
                 IpAddress = "127.0.0.1"
             };
-            _viewModel.SelectedDevice = selectedDevice;
+            _viewModel.DeviceList.SelectedDevice = selectedDevice;
 
             // 模拟文件选择对话框返回一个文件
             var mockFile = new Mock<IStorageFile>();
@@ -445,10 +445,10 @@ namespace FileShare.Desktop.Tests.ViewModels
                 .ReturnsAsync(true);
 
             // Act
-            _viewModel.SendFileCommand.Execute(null);
+            _viewModel.Sender.SendFileCommand.Execute(null);
 
             // 等待异步操作完成
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await WaitUntilAsync(() => _viewModel.StatusMessage == "文件发送成功");
 
             // Assert
             _mockServiceManager.Verify(m => m.SendFileAsync(filePath, selectedDevice), Times.Once);
@@ -528,7 +528,7 @@ namespace FileShare.Desktop.Tests.ViewModels
                     FilePath = path
                 };
                 _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, failed);
-                var failedItem = Assert.Single(_viewModel.TransferTasks);
+                var failedItem = Assert.Single(_viewModel.TransferList.TransferTasks);
 
                 _mockServiceManager
                     .Setup(m => m.SendSingleAsync(
@@ -565,16 +565,16 @@ namespace FileShare.Desktop.Tests.ViewModels
                         return Task.FromResult(true);
                     });
 
-                _viewModel.RetryTransferCommand.Execute(failedItem);
+                _viewModel.TransferList.RetryTransferCommand.Execute(failedItem);
 
-                var item = Assert.Single(_viewModel.TransferTasks);
+                var item = Assert.Single(_viewModel.TransferList.TransferTasks);
                 Assert.NotSame(failedItem, item);
-                Assert.DoesNotContain(failedItem, _viewModel.TransferTasks);
-                Assert.DoesNotContain(failedItem, _viewModel.SentTransferTasks);
+                Assert.DoesNotContain(failedItem, _viewModel.TransferList.TransferTasks);
+                Assert.DoesNotContain(failedItem, _viewModel.TransferList.SentTransferTasks);
                 Assert.Equal("new-transfer", item.TransferId);
                 Assert.Equal(TransferStatus.Completed, item.Status);
-                Assert.Single(_viewModel.SentTransferTasks);
-                Assert.Same(item, Assert.Single(_viewModel.SentTransferTasks));
+                Assert.Single(_viewModel.TransferList.SentTransferTasks);
+                Assert.Same(item, Assert.Single(_viewModel.TransferList.SentTransferTasks));
             }
             finally
             {
@@ -602,11 +602,11 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, sent);
 
-            Assert.Single(_viewModel.TransferTasks);
-            Assert.Single(_viewModel.SentTransferTasks);
-            Assert.Empty(_viewModel.ReceivedTransferTasks);
-            Assert.True(_viewModel.TransferTasks[0].IsMessage);
-            Assert.Equal("hello", _viewModel.TransferTasks[0].MessageText);
+            Assert.Single(_viewModel.TransferList.TransferTasks);
+            Assert.Single(_viewModel.TransferList.SentTransferTasks);
+            Assert.Empty(_viewModel.TransferList.ReceivedTransferTasks);
+            Assert.True(_viewModel.TransferList.TransferTasks[0].IsMessage);
+            Assert.Equal("hello", _viewModel.TransferList.TransferTasks[0].MessageText);
 
             var received = new FileTransferInfo
             {
@@ -622,9 +622,9 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, received);
 
-            Assert.Equal(2, _viewModel.TransferTasks.Count);
-            Assert.Single(_viewModel.SentTransferTasks);
-            Assert.Single(_viewModel.ReceivedTransferTasks);
+            Assert.Equal(2, _viewModel.TransferList.TransferTasks.Count);
+            Assert.Single(_viewModel.TransferList.SentTransferTasks);
+            Assert.Single(_viewModel.TransferList.ReceivedTransferTasks);
         }
 
         [Fact]
@@ -663,8 +663,8 @@ namespace FileShare.Desktop.Tests.ViewModels
                     DeviceId = "device-B", DeviceName = "B", DeviceType = DeviceType.Desktop,
                     IpAddress = "192.168.1.11", Port = 5237
                 });
-                var itemA = _viewModel.TransferTasks.Single(t => t.FileName == "a.txt");
-                var itemB = _viewModel.TransferTasks.Single(t => t.FileName == "b.txt");
+                var itemA = _viewModel.TransferList.TransferTasks.Single(t => t.FileName == "a.txt");
+                var itemB = _viewModel.TransferList.TransferTasks.Single(t => t.FileName == "b.txt");
 
                 _mockServiceManager
                     .Setup(m => m.SendSingleAsync(
@@ -683,23 +683,23 @@ namespace FileShare.Desktop.Tests.ViewModels
                         return Task.FromResult(true);
                     });
 
-                _viewModel.RetryTransferCommand.Execute(itemA);
-                _viewModel.RetryTransferCommand.Execute(itemB);
+                _viewModel.TransferList.RetryTransferCommand.Execute(itemA);
+                _viewModel.TransferList.RetryTransferCommand.Execute(itemB);
 
-                Assert.Equal(2, _viewModel.TransferTasks.Count);
-                Assert.DoesNotContain(itemA, _viewModel.TransferTasks);
-                Assert.DoesNotContain(itemB, _viewModel.TransferTasks);
-                var newA = _viewModel.TransferTasks.Single(t => t.FileName == "a.txt");
-                var newB = _viewModel.TransferTasks.Single(t => t.FileName == "b.txt");
+                Assert.Equal(2, _viewModel.TransferList.TransferTasks.Count);
+                Assert.DoesNotContain(itemA, _viewModel.TransferList.TransferTasks);
+                Assert.DoesNotContain(itemB, _viewModel.TransferList.TransferTasks);
+                var newA = _viewModel.TransferList.TransferTasks.Single(t => t.FileName == "a.txt");
+                var newB = _viewModel.TransferList.TransferTasks.Single(t => t.FileName == "b.txt");
                 Assert.NotSame(itemA, newA);
                 Assert.NotSame(itemB, newB);
                 Assert.Equal("new-a", newA.TransferId);
                 Assert.Equal("new-b", newB.TransferId);
                 Assert.Equal(TransferStatus.Completed, newA.Status);
                 Assert.Equal(TransferStatus.Completed, newB.Status);
-                Assert.Equal(2, _viewModel.SentTransferTasks.Count);
-                Assert.DoesNotContain(itemA, _viewModel.SentTransferTasks);
-                Assert.DoesNotContain(itemB, _viewModel.SentTransferTasks);
+                Assert.Equal(2, _viewModel.TransferList.SentTransferTasks.Count);
+                Assert.DoesNotContain(itemA, _viewModel.TransferList.SentTransferTasks);
+                Assert.DoesNotContain(itemB, _viewModel.TransferList.SentTransferTasks);
             }
             finally
             {
@@ -750,6 +750,21 @@ namespace FileShare.Desktop.Tests.ViewModels
             Assert.False(MainViewModel.ShouldShowCompletionToast(true, true));
             Assert.True(MainViewModel.ShouldShowCompletionToast(false, true));
             Assert.False(MainViewModel.ShouldShowCompletionToast(false, false));
+        }
+
+        /// <summary>轮询等待异步命令产生预期状态，替代固定延时以减少慢机 flaky。</summary>
+        private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 5000)
+        {
+            var deadline = Environment.TickCount64 + timeoutMs;
+            while (!condition())
+            {
+                if (Environment.TickCount64 >= deadline)
+                {
+                    throw new TimeoutException($"等待条件超时（{timeoutMs}ms）");
+                }
+
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
         }
     }
 }

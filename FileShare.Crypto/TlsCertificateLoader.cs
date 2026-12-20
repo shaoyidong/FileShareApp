@@ -99,7 +99,7 @@ public static class TlsCertificateLoader
             LastLoadUsedEphemeralKey = false;
             return loaded;
         }
-        catch (Exception fallbackEx)
+        catch (Exception fallbackEx) when (fallbackEx is IOException or UnauthorizedAccessException or CryptographicException)
         {
             trace?.Invoke($"    [证书] 临时文件导入也失败（{fallbackEx.Message}），退化为内存证书（HTTPS 不可用）");
 
@@ -111,7 +111,17 @@ public static class TlsCertificateLoader
         }
         finally
         {
-            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* 清理失败可忽略 */ }
+            try
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
+            {
+                // 临时 PFX 清理失败可忽略（系统临时目录会被回收）
+            }
         }
     }
 

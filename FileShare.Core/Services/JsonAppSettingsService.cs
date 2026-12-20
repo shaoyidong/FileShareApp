@@ -79,8 +79,9 @@ public sealed class JsonAppSettingsService : IAppSettingsService
                 _logger.LogInformation("已加载设置: {Path}", SettingsFilePath);
                 result = true;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
+                // 文件缺失/损坏/无权限：回退默认设置，避免启动失败
                 _logger.LogWarning(ex, "读取设置失败，使用默认设置: {Path}", SettingsFilePath);
                 _current = new AppSettings();
                 result = false;
@@ -134,7 +135,7 @@ public sealed class JsonAppSettingsService : IAppSettingsService
             File.WriteAllText(tempPath, json);
             File.Move(tempPath, SettingsFilePath, overwrite: true);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             _logger.LogError(ex, "保存设置失败: {Path}", SettingsFilePath);
         }

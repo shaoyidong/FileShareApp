@@ -57,7 +57,8 @@ internal sealed class TlsTransferChannel
     /// <summary>
     /// 创建 TLS 通道：加载或自生成证书，并准备指纹信任库。失败时降级为裸 TCP，不阻断服务启动。
     /// </summary>
-    public static TlsTransferChannel Create(bool enabled, ILogger logger)
+    /// <param name="cryptoManager">可选注入的加密管理器；为空时退回进程级默认实例。</param>
+    public static TlsTransferChannel Create(bool enabled, ILogger logger, CryptoManager? cryptoManager = null)
     {
         if (!enabled)
         {
@@ -66,11 +67,13 @@ internal sealed class TlsTransferChannel
 
         try
         {
+            var manager = cryptoManager ?? CryptoManager.Instance;
+
             // 指纹信任库与本地证书在构造期就绪，避免每次连接时重复生成/加载
-            var fingerprintStore = CryptoManager.Instance.FingerprintStore;
+            var fingerprintStore = manager.FingerprintStore;
 
             // 触发 CryptoManager 初始化：加载或自生成 RSA 自签名证书
-            var certificate = CryptoManager.Instance.GetX509Certificate2();
+            var certificate = manager.GetX509Certificate2();
 
             // 移动端证书使用临时私钥，部分平台不允许 SslStream 直接用临时私钥做服务端，
             // 统一构建 SslStreamCertificateContext 规避该限制。

@@ -28,7 +28,20 @@ namespace LocalSend.Core.Http.Server;
 /// </remarks>
 public sealed class LocalSendServer : IDisposable
 {
+    /// <summary>同时服务的连接总数上限（与上游 <c>MAX_CONNECTIONS</c> 一致）。</summary>
+    internal const int MaxConnections = ConnectionLimiter.DefaultMaxTotal;
+
+    /// <summary>单个对端的连接数上限（与上游 <c>MAX_CONNECTIONS_PER_IP</c> 一致）。</summary>
+    internal const int MaxConnectionsPerIp = ConnectionLimiter.DefaultMaxPerIp;
+
+    private const int AcceptBackoffMinMs = 50;
+    private const int AcceptBackoffMaxMs = 1000;
+    private const int AcceptFailureLimit = 100;
+    private const int MaxHeaderBytes = 64 * 1024;
+
     private static readonly string[] HeaderLineSeparators = { "\r\n" };
+
+    private readonly ConnectionLimiter _connectionLimiter = new(MaxConnections, MaxConnectionsPerIp);
 
     private readonly ushort _port;
     private readonly TlsConfig? _tls;
@@ -81,12 +94,14 @@ public sealed class LocalSendServer : IDisposable
 
         try
         {
+            var consecutiveFailures = 0;
             while (!_cts.IsCancellationRequested)
             {
                 TcpClient client;
                 try
                 {
                     client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false);
+                    consecutiveFailures = 0;
                 }
                 catch (OperationCanceledException) when (_cts.IsCancellationRequested)
                 {
@@ -96,14 +111,69 @@ public sealed class LocalSendServer : IDisposable
                 {
                     break;
                 }
+                catch (Exception ex)
+                {
+                    // 与上游 accept_resilience 一致：瞬时错误立即重试，资源类/未知错误指数退避，
+                    // 连续失败超过阈值判定监听器失效，避免异常时 accept 循环空转。
+                    consecutiveFailures++;
+                    if (consecutiveFailures >= AcceptFailureLimit)
+                    {
+                        LsLog.Trace($"    [服务器] 接受连接连续失败 {consecutiveFailures} 次，停止监听");
+                        break;
+                    }
+
+                    if (IsTransientAcceptError(ex))
+                    {
+                        LsLog.Trace($"    [服务器] 接受连接瞬时错误（第 {consecutiveFailures} 次），立即重试: {ex.Message}");
+                        continue;
+                    }
+
+                    var delayMs = Math.Min(AcceptBackoffMinMs * (1 << Math.Min(consecutiveFailures - 1, 10)), AcceptBackoffMaxMs);
+                    LsLog.Trace($"    [服务器] 接受连接失败（第 {consecutiveFailures} 次），{delayMs}ms 后重试: {ex.Message}");
+                    try
+                    {
+                        await Task.Delay(delayMs, _cts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
 
                 // 每个连接独立处理，不阻塞 accept 循环。
-                _ = Task.Run(() => HandleTcpClientAsync(client, _cts.Token), _cts.Token);
+                // 并发限额与上游 connection_limit 一致：全局 64、单 IP 8（回环只计总数）。
+                var remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
+                var permit = _connectionLimiter.TryAcquire(remoteIp);
+                if (permit is null)
+                {
+                    LsLog.Trace($"    [服务器] 连接数已达上限（{MaxConnections} / 单 IP {MaxConnectionsPerIp}），拒绝 {remoteIp}");
+                    client.Dispose();
+                    continue;
+                }
+
+                // 不向 Task.Run 传取消令牌：若令牌已取消，委托不会执行，permit 与 client 将无人释放。
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await HandleTcpClientAsync(client, _cts.Token).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        permit.Dispose();
+                    }
+                }, CancellationToken.None);
             }
         }
         finally
         {
-            try { _listener.Stop(); } catch (Exception ex) { LsLog.Trace($"    [服务器] 停止监听失败: {ex.Message}"); }
+            try { _listener.Stop(); }
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or ObjectDisposedException)
+            {
+                LsLog.Trace($"    [服务器] 停止监听失败: {ex.Message}");
+            }
         }
     }
 
@@ -113,10 +183,23 @@ public sealed class LocalSendServer : IDisposable
         _cts?.Cancel();
         if (_listener != null)
         {
-            try { _listener.Stop(); } catch (Exception ex) { LsLog.Trace($"    [服务器] 停止监听失败: {ex.Message}"); }
+            try { _listener.Stop(); }
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or ObjectDisposedException)
+            {
+                LsLog.Trace($"    [服务器] 停止监听失败: {ex.Message}");
+            }
         }
         await Task.CompletedTask;
     }
+
+    /// <summary>连接级瞬时错误：对端在 accept 完成前中止/重置，对监听器无影响，可立即重试。</summary>
+    internal static bool IsTransientAcceptError(Exception ex) =>
+        ex is SocketException
+        {
+            SocketErrorCode: SocketError.ConnectionAborted
+                or SocketError.ConnectionReset
+                or SocketError.Interrupted
+        };
 
     public void Dispose()
     {
@@ -132,13 +215,14 @@ public sealed class LocalSendServer : IDisposable
     private X509Certificate2? _serverCertificate;
 
     /// <summary>把 TCP 流包装成要求客户端证书的 TLS 流（mTLS）。</summary>
-    private async Task<Stream?> CreateTlsStreamAsync(Stream inner, CancellationToken ct)
+    /// <returns>升级后的流与客户端证书 DER；TLS 关闭时返回原始流与 <c>null</c>；握手失败返回 <c>null</c>。</returns>
+    private async Task<(Stream Stream, byte[]? ClientCertDer)?> CreateTlsStreamAsync(Stream inner, CancellationToken ct)
     {
         try
         {
             if (_tls is null)
             {
-                return inner;
+                return (inner, null);
             }
 
             if (_serverCertificateContext is null)
@@ -148,7 +232,7 @@ public sealed class LocalSendServer : IDisposable
                 _serverCertificateContext = context;
             }
 
-            var ssl = new SslStream(inner, leaveInnerStreamOpen: false, userCertificateValidationCallback: static (_, _, _, _) => true);
+            var ssl = new SslStream(inner, leaveInnerStreamOpen: false, userCertificateValidationCallback: ValidateClientCertificate);
             await ssl.AuthenticateAsServerAsync(
                 new SslServerAuthenticationOptions
                 {
@@ -159,12 +243,38 @@ public sealed class LocalSendServer : IDisposable
                 },
                 ct).ConfigureAwait(false);
 
-            return ssl;
+            return (ssl, ssl.RemoteCertificate?.GetRawCertData());
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.Security.Authentication.AuthenticationException or IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException)
         {
             LsLog.Trace($"    [服务器] TLS 握手失败: {ex.Message}");
             return null;
+        }
+    }
+
+    /// <summary>
+    /// 客户端证书校验：与上游 <c>CustomClientCertVerifier</c> 一致，信任任何「结构有效且在有效期内」的自签名证书，
+    /// 不校验 CA 链（LocalSend 使用自签名证书 + TOFU/公钥固定），但拒绝过期或签名非法的证书。
+    /// </summary>
+    private static bool ValidateClientCertificate(
+        object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors sslPolicyErrors)
+    {
+        if (certificate is not X509Certificate2 cert2)
+        {
+            LsLog.Trace("    [服务器] 客户端未提供有效证书，拒绝 TLS 握手");
+            return false;
+        }
+
+        try
+        {
+            CertVerifier.VerifyCertFromDer(cert2.RawData, null);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // 客户端证书验证边界：任何验证异常都必须拒绝握手，不向对端暴露内部错误细节
+            LsLog.Trace($"    [服务器] 客户端证书校验失败: {ex.Message}");
+            return false;
         }
     }
 
@@ -173,30 +283,32 @@ public sealed class LocalSendServer : IDisposable
     /// </summary>
     private async Task HandleTcpClientAsync(TcpClient client, CancellationToken ct)
     {
+        using var clientScope = client;
         try
         {
             client.NoDelay = true;
 
             Stream stream = client.GetStream();
+            byte[]? clientCertDer = null;
 
             // TLS（mTLS）：官方 LocalSend 默认 HTTPS，服务端需要证书并要求客户端证书
             if (_tls is not null)
             {
-                var ssl = await CreateTlsStreamAsync(stream, ct).ConfigureAwait(false);
-                if (ssl is null)
+                var tls = await CreateTlsStreamAsync(stream, ct).ConfigureAwait(false);
+                if (tls is null)
                 {
-                    client.Dispose();
                     return;
                 }
 
-                stream = ssl;
+                (stream, clientCertDer) = tls.Value;
             }
 
             await using var streamScope = stream;
 
-            // 1. 读取 HTTP 请求头（直到 \r\n\r\n）
-            var (headerData, headerEnd, extraBodyBytes) = await ReadHeadersAsync(stream, ct);
-            if (headerEnd < 0) return; // 连接关闭或格式错误
+            // 1. 读取 HTTP 请求头（直到 \r\n\r\n；上限 64KB，超出直接关闭连接）
+            var (headerData, headerEnd, totalHeaderRead) = await ReadHeadersAsync(stream, ct).ConfigureAwait(false);
+            if (headerEnd < 0) return; // 连接关闭、超限或格式错误
+            var extraBodyBytes = totalHeaderRead - (headerEnd + 4);
 
             // 2. 解析请求行和头部
             var headerText = Encoding.ASCII.GetString(headerData, 0, headerEnd);
@@ -236,40 +348,42 @@ public sealed class LocalSendServer : IDisposable
                 }
             }
 
-            // 3. 读取请求体
-            // 支持 Content-Length（定长）和 Transfer-Encoding: chunked（分块，HttpClient 流式上传默认用此方式）
+            // 3. 建立请求体流
+            // 支持 Content-Length（定长）和 Transfer-Encoding: chunked（分块，HttpClient 流式上传默认用此方式）；
+            // 两者都按需流式读取，不再把整个请求体预读到内存数组（避免大文件/恶意 Content-Length 造成 OOM）。
             Stream body = Stream.Null;
-            long contentLength = 0;
-            if (headers.TryGetValue("Content-Length", out var clStr) && long.TryParse(clStr, out contentLength) && contentLength > 0)
+            var hasContentLength = headers.TryGetValue("Content-Length", out var clStr);
+            var isChunked = headers.TryGetValue("Transfer-Encoding", out var te)
+                && te.Contains("chunked", StringComparison.OrdinalIgnoreCase);
+            if (hasContentLength && isChunked)
             {
-                var bodyBytes = new byte[contentLength];
-                // 先拷贝已读取的多余字节（在 headerData 中 \r\n\r\n 之后的部分）
-                var alreadyRead = extraBodyBytes;
-                if (alreadyRead > 0)
-                {
-                    var copyLen = Math.Min(alreadyRead, contentLength);
-                    Array.Copy(headerData, headerEnd + 4, bodyBytes, 0, copyLen);
-                }
-                var offset = Math.Min(alreadyRead, contentLength);
-                while (offset < contentLength)
-                {
-                    var n = await stream.ReadAsync(bodyBytes.AsMemory((int)offset, (int)(contentLength - offset)), ct);
-                    if (n == 0) break;
-                    offset += n;
-                }
-                body = new MemoryStream(bodyBytes, 0, (int)offset);
+                // 同时出现两种长度语义属于请求走私风险，按 RFC 7230 拒绝
+                await WriteTcpResponseAsync(stream, new EmptyResponse(HttpStatusCode.BadRequest), ct).ConfigureAwait(false);
+                return;
             }
-            else if (headers.TryGetValue("Transfer-Encoding", out var te) && te.Contains("chunked", StringComparison.OrdinalIgnoreCase))
+
+            if (hasContentLength)
             {
-                // 分块传输编码：对端（HttpClient 流式上传）无 Content-Length，
-                // 需按 chunked 协议解码。对应原版 Rust hyper 自动处理的逻辑。
-                body = await ReadChunkedBodyAsync(stream, headerData, headerEnd, extraBodyBytes, ct);
+                if (!long.TryParse(clStr, NumberStyles.None, CultureInfo.InvariantCulture, out var contentLength))
+                {
+                    await WriteTcpResponseAsync(stream, new EmptyResponse(HttpStatusCode.BadRequest), ct).ConfigureAwait(false);
+                    return;
+                }
+
+                if (contentLength > 0)
+                {
+                    body = new ContentLengthBodyStream(stream, headerData, headerEnd + 4, extraBodyBytes, contentLength);
+                }
+            }
+            else if (isChunked)
+            {
+                body = new ChunkedBodyStream(stream, headerData, headerEnd + 4, extraBodyBytes);
             }
 
             var clientInfo = new RequestClientInfo
             {
                 Ip = (client.Client.RemoteEndPoint as IPEndPoint)?.Address ?? IPAddress.None,
-                Cert = null
+                Cert = clientCertDer
             };
 
             // 4. 路由分发
@@ -303,110 +417,35 @@ public sealed class LocalSendServer : IDisposable
 
     /// <summary>
     /// 从网络流读取 HTTP 请求头，直到遇到 \r\n\r\n。
-    /// 返回 (完整缓冲区, 头部结束位置, 额外的 body 字节数)。
+    /// 返回 (缓冲区, 头部结束位置, 已读取总字节数)；头部超过 <see cref="MaxHeaderBytes"/> 或连接关闭时 headerEnd = -1。
+    /// 单次分配定长缓冲区并增量扫描，避免旧实现反复 ToArray 的 O(n²) 拷贝。
     /// </summary>
-    private static async Task<(byte[] data, int headerEnd, int extra)> ReadHeadersAsync(Stream stream, CancellationToken ct)
+    private static async Task<(byte[] Data, int HeaderEnd, int TotalRead)> ReadHeadersAsync(
+        Stream stream, CancellationToken ct)
     {
-        using var ms = new MemoryStream();
-        var buffer = new byte[4096];
-
-        while (true)
+        var buffer = new byte[MaxHeaderBytes];
+        var total = 0;
+        while (total < buffer.Length)
         {
-            var n = await stream.ReadAsync(buffer, ct);
-            if (n == 0) break;
-            ms.Write(buffer, 0, n);
-
-            // 在已累积的数据中搜索 \r\n\r\n
-            var data = ms.ToArray();
-            for (int i = 0; i < data.Length - 3; i++)
+            var n = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), ct).ConfigureAwait(false);
+            if (n == 0)
             {
-                if (data[i] == 0x0D && data[i + 1] == 0x0A && data[i + 2] == 0x0D && data[i + 3] == 0x0A)
+                return (buffer, -1, total);
+            }
+
+            var scanStart = Math.Max(0, total - 3);
+            total += n;
+            for (var i = scanStart; i <= total - 4; i++)
+            {
+                if (buffer[i] == 0x0D && buffer[i + 1] == 0x0A
+                    && buffer[i + 2] == 0x0D && buffer[i + 3] == 0x0A)
                 {
-                    return (data, i, data.Length - (i + 4));
+                    return (buffer, i, total);
                 }
             }
-
-            // 防止过大的请求头
-            if (ms.Length > 65536) break;
         }
 
-        return (ms.ToArray(), -1, 0);
-    }
-
-    /// <summary>
-    /// 解码 HTTP chunked transfer-encoding 请求体，返回完整 body 流。
-    /// 对端流式上传（HttpClient + StreamContent）无 Content-Length，使用 chunked 编码；
-    /// 原 Rust 版由 hyper 自动解码，此处手写解码以适配 TcpListener 实现。
-    /// </summary>
-    /// <param name="network">头部读取后的网络流。</param>
-    /// <param name="headerData">ReadHeadersAsync 返回的完整缓冲区。</param>
-    /// <param name="headerEnd">头部结束位置（\r\n\r\n 起始）。</param>
-    /// <param name="extra">缓冲区中 \r\n\r\n 之后已预读的 body 字节数。</param>
-    private static async Task<Stream> ReadChunkedBodyAsync(
-        Stream network, byte[] headerData, int headerEnd, int extra, CancellationToken ct)
-    {
-        var outMs = new MemoryStream();
-        int prefixPos = headerEnd + 4;
-        int prefixEnd = headerEnd + 4 + extra;
-        var netBuf = new byte[8192];
-        int netPos = 0, netLen = 0;
-
-        // 逐字节读：先消费预读缓冲，再从网络流按缓冲块读取
-        async Task<int> ReadByteAsync()
-        {
-            if (prefixPos < prefixEnd) return headerData[prefixPos++];
-            if (netPos < netLen) return netBuf[netPos++];
-            netLen = await network.ReadAsync(netBuf, ct).ConfigureAwait(false);
-            netPos = 0;
-            if (netLen == 0) return -1;
-            return netBuf[netPos++];
-        }
-
-        // 读一行（到 \r\n）
-        async Task<string> ReadLineAsync()
-        {
-            var sb = new StringBuilder();
-            while (true)
-            {
-                int b = await ReadByteAsync();
-                if (b < 0) break;
-                if (b == '\r')
-                {
-                    int b2 = await ReadByteAsync();
-                    if (b2 == '\n') break;
-                    sb.Append((char)b);
-                    if (b2 >= 0) sb.Append((char)b2);
-                    continue;
-                }
-                sb.Append((char)b);
-            }
-            return sb.ToString();
-        }
-
-        while (true)
-        {
-            var line = await ReadLineAsync();
-            // chunk 大小行可能带 chunk-ext（;key=val），取分号前部分
-            var sizeStr = line.Split(';')[0].Trim();
-            if (!int.TryParse(sizeStr, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int chunkSize) || chunkSize == 0)
-            {
-                // 最后一个 chunk（size=0），消费尾随空行
-                await ReadLineAsync();
-                break;
-            }
-            var chunk = new byte[chunkSize];
-            int got = 0;
-            while (got < chunkSize)
-            {
-                int b = await ReadByteAsync();
-                if (b < 0) break;
-                chunk[got++] = (byte)b;
-            }
-            outMs.Write(chunk, 0, got);
-            await ReadLineAsync(); // chunk 数据后的 \r\n
-        }
-        outMs.Position = 0;
-        return outMs;
+        return (buffer, -1, total);
     }
 
     /// <summary>

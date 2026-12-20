@@ -12,7 +12,7 @@ namespace FileShare.Presentation;
 public static class LocalSendDeviceMapper
 {
     /// <summary>LocalSend 设备 ID 的固定前缀，用于与 FileShare 协议设备区分。</summary>
-    public const string DeviceIdPrefix = "localsend:";
+    public const string DeviceIdPrefix = LocalSendDefaults.DeviceIdPrefix;
 
     /// <summary>判断设备 ID 是否属于 LocalSend 对端。</summary>
     public static bool IsLocalSendDeviceId(string? deviceId) =>

@@ -91,7 +91,7 @@ public sealed class WebShareService : IWebShareService
         {
             _cts?.Cancel();
         }
-        catch (Exception ex)
+        catch (ObjectDisposedException ex)
         {
             // 取消令牌可能已被连接线程释放，停止流程不应因此中断
             _logger.LogDebug(ex, "取消网页分享的令牌时出错");
@@ -101,7 +101,7 @@ public sealed class WebShareService : IWebShareService
         {
             listener?.Stop();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
         {
             // 监听器可能已被系统回收，忽略即可
             _logger.LogDebug(ex, "停止网页分享监听器时出错");
@@ -122,23 +122,42 @@ public sealed class WebShareService : IWebShareService
 
     private async Task AcceptLoopAsync(TcpListener listener, CancellationToken cancellationToken)
     {
+        var consecutiveFailures = 0;
         while (!cancellationToken.IsCancellationRequested)
         {
             TcpClient client;
             try
             {
                 client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+                consecutiveFailures = 0;
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            catch (Exception ex)
+            catch (ObjectDisposedException)
             {
-                if (!cancellationToken.IsCancellationRequested)
+                // 监听器被 Stop 释放，退出循环
+                break;
+            }
+            catch (Exception ex) when (ex is SocketException or IOException)
+            {
+                if (cancellationToken.IsCancellationRequested)
                 {
-                    _logger.LogDebug(ex, "网页分享接受连接失败");
-                    await Task.Delay(100, CancellationToken.None).ConfigureAwait(false);
+                    break;
+                }
+
+                // 避免 accept 持续失败时忙等：指数退避，上限 1s
+                consecutiveFailures++;
+                var delayMs = Math.Min(50 * (1 << Math.Min(consecutiveFailures - 1, 5)), 1000);
+                _logger.LogDebug(ex, "网页分享接受连接失败（第 {Count} 次），{Delay}ms 后重试", consecutiveFailures, delayMs);
+                try
+                {
+                    await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
                 }
 
                 continue;
@@ -291,7 +310,7 @@ public sealed class WebShareService : IWebShareService
         {
             _logger.LogWarning(ex, "网页分享保存文件失败: {Path}", targetPath);
             FileReceiveFailed?.Invoke(targetPath, transferId);
-            try { if (File.Exists(partPath)) File.Delete(partPath); } catch (Exception cleanupEx) { _logger.LogDebug(cleanupEx, "删除未完成的网页分享临时文件失败: {Path}", partPath); }
+            try { if (File.Exists(partPath)) File.Delete(partPath); } catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException) { _logger.LogDebug(cleanupEx, "删除未完成的网页分享临时文件失败: {Path}", partPath); }
 
             await WriteTextAsync(stream, 500, "application/json; charset=utf-8",
                 "{\"ok\":false,\"error\":\"保存失败\"}", cancellationToken).ConfigureAwait(false);
@@ -460,7 +479,7 @@ public sealed class WebShareService : IWebShareService
 
             return "[" + string.Join(",", files) + "]";
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogDebug(ex, "枚举已接收文件失败: {Directory}", _saveDirectory);
             return "[]";
@@ -474,7 +493,7 @@ public sealed class WebShareService : IWebShareService
             var addresses = Network.LocalNetworkHelper.GetLocalIPv4Addresses();
             return addresses.Count > 0 ? addresses[0].ToString() : null;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or InvalidOperationException or ArgumentException)
         {
             _logger.LogDebug(ex, "获取本机 IPv4 地址失败，网页分享 URL 将回退到 127.0.0.1");
             return null;

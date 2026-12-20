@@ -40,7 +40,7 @@
                 StrokeThickness="0"
                 VerticalOptions="Center">
                 <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding RefreshDevicesCommand}" />
+                    <TapGestureRecognizer Command="{Binding DeviceList.RefreshDevicesCommand}" />
                 </Border.GestureRecognizers>
                 <Image
                     Margin="10"
@@ -55,8 +55,8 @@
         <!--  内容区（下拉刷新）  -->
         <RefreshView
             Grid.Row="1"
-            Command="{Binding RefreshDevicesCommand}"
-            IsRefreshing="{Binding IsRefreshing}">
+            Command="{Binding DeviceList.RefreshDevicesCommand}"
+            IsRefreshing="{Binding DeviceList.IsRefreshing}">
             <ScrollView>
                 <VerticalStackLayout Padding="20,8,20,28" Spacing="18">
 
@@ -136,15 +136,15 @@
                         <Label
                             Grid.Column="1"
                             FontSize="13"
-                            Text="{Binding DeviceCountText}"
+                            Text="{Binding DeviceList.DeviceCountText}"
                             TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                             VerticalOptions="Center" />
                     </Grid>
 
                     <!--  设备列表  -->
                     <VerticalStackLayout
-                        BindableLayout.ItemsSource="{Binding Devices}"
-                        IsVisible="{Binding HasDevices}"
+                        BindableLayout.ItemsSource="{Binding DeviceList.Devices}"
+                        IsVisible="{Binding DeviceList.HasDevices}"
                         Spacing="10">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="models:DeviceInfo">
@@ -217,7 +217,7 @@
                     <Border
                         Padding="20,22"
                         BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
-                        IsVisible="{Binding HasDevices, Converter={StaticResource InvertedBool}}"
+                        IsVisible="{Binding DeviceList.HasDevices, Converter={StaticResource InvertedBool}}"
                         Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
                         StrokeShape="RoundRectangle 18"
                         StrokeThickness="1">
@@ -242,7 +242,7 @@
                                 Margin="0,6,0,0"
                                 Padding="20,0"
                                 BackgroundColor="{StaticResource Primary}"
-                                Command="{Binding RefreshDevicesCommand}"
+                                Command="{Binding DeviceList.RefreshDevicesCommand}"
                                 CornerRadius="20"
                                 FontSize="14"
                                 HeightRequest="40"
@@ -255,7 +255,7 @@
                     <Grid
                         Padding="2,4,2,0"
                         ColumnDefinitions="*,Auto"
-                        IsVisible="{Binding HasTransfers}">
+                        IsVisible="{Binding TransferList.HasTransfers}">
                         <Label
                             FontAttributes="Bold"
                             FontSize="19"
@@ -264,14 +264,14 @@
                         <Label
                             Grid.Column="1"
                             FontSize="13"
-                            Text="{Binding TransferCountText}"
+                            Text="{Binding TransferList.TransferCountText}"
                             TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                             VerticalOptions="Center" />
                     </Grid>
 
                     <VerticalStackLayout
-                        BindableLayout.ItemsSource="{Binding TransferTasks}"
-                        IsVisible="{Binding HasTransfers}"
+                        BindableLayout.ItemsSource="{Binding TransferList.TransferTasks}"
+                        IsVisible="{Binding TransferList.HasTransfers}"
                         Spacing="10">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="pres:FileTransferViewModel">
@@ -375,14 +375,14 @@
                                     ClearButtonVisibility="WhileEditing"
                                     FontSize="14"
                                     Placeholder="{loc:Tr 192.168.1.20 或 IP:端口}"
-                                    ReturnCommand="{Binding ConnectByAddressCommand}"
+                                    ReturnCommand="{Binding DeviceList.ConnectByAddressCommand}"
                                     ReturnType="Go"
-                                    Text="{Binding ManualAddress}" />
+                                    Text="{Binding DeviceList.ManualAddress}" />
                                 <Button
                                     Grid.Column="1"
                                     Padding="16,0"
                                     BackgroundColor="{StaticResource Primary}"
-                                    Command="{Binding ConnectByAddressCommand}"
+                                    Command="{Binding DeviceList.ConnectByAddressCommand}"
                                     CornerRadius="18"
                                     FontSize="13"
                                     HeightRequest="40"
@@ -394,22 +394,22 @@
                                 <Entry
                                     FontSize="14"
                                     Placeholder="{loc:Tr 网段，如 192.168.1.0/24}"
-                                    Text="{Binding SubnetCidr}" />
+                                    Text="{Binding DeviceList.SubnetCidr}" />
                                 <Button
                                     Grid.Column="1"
                                     Padding="16,0"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}"
-                                    Command="{Binding ScanSubnetCommand}"
+                                    Command="{Binding DeviceList.ScanSubnetCommand}"
                                     CornerRadius="18"
                                     FontSize="13"
                                     HeightRequest="40"
-                                    IsEnabled="{Binding IsNotSubnetScanning}"
+                                    IsEnabled="{Binding DeviceList.IsNotSubnetScanning}"
                                     Text="{loc:Tr 扫描}"
                                     TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                             </Grid>
                             <ProgressBar
-                                Progress="{Binding SubnetScanProgress01}"
-                                IsVisible="{Binding IsSubnetScanning}"
+                                Progress="{Binding DeviceList.SubnetScanProgress01}"
+                                IsVisible="{Binding DeviceList.IsSubnetScanning}"
                                 ProgressColor="{StaticResource Primary}" />
                         </VerticalStackLayout>
                     </Border>

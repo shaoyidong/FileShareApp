@@ -15,6 +15,7 @@ public class AndroidFileTransferForegroundService : IFileTransferForegroundServi
     //private IFileShareServiceManager ServiceManager { get; set; }
     private bool IsBound { get; set; }
     private bool _isServiceStarted;
+    private TaskCompletionSource<bool>? _bindCompletion;
     private readonly ServiceConnection _serviceConnection;
 
     public AndroidFileTransferForegroundService(/*IFileShareServiceManager serviceManager*/)
@@ -90,12 +91,27 @@ public class AndroidFileTransferForegroundService : IFileTransferForegroundServi
     private async Task BindServiceAsync()
     {
         var context = Android.App.Application.Context;
-        var intent = new Intent(context, typeof(AndroidDataSyncForegroundService));       
-       
+        var intent = new Intent(context, typeof(AndroidDataSyncForegroundService));
+
+        var bindCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _bindCompletion = bindCompletion;
         IsBound = context.BindService(intent, _serviceConnection, Bind.AutoCreate);
-        
-        // 等待服务绑定完成
-        await Task.Delay(100).ConfigureAwait(false);
+        if (!IsBound)
+        {
+            _bindCompletion = null;
+            return;
+        }
+
+        // 由 OnServiceConnected 事件唤醒，不再固定延时 100ms 猜测绑定是否完成；
+        // 超时兜底防止系统始终不回调时永久挂起（回调晚到仍会回填 FileTransferService）。
+        try
+        {
+            await bindCompletion.Task.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // 绑定超时：保持已绑定状态，后续回调仍生效
+        }
     }
 
     private class ServiceConnection : Java.Lang.Object, IServiceConnection
@@ -112,10 +128,7 @@ public class AndroidFileTransferForegroundService : IFileTransferForegroundServi
             if (service is AndroidDataSyncForegroundService.LocalBinder binder)
             {
                 _service.FileTransferService = binder.Service;
-                //if (_service.ServiceManager != null)
-                //{
-                //    _service.FileTransferService.Initialize(_service.ServiceManager);
-                //}
+                _service._bindCompletion?.TrySetResult(true);
             }
         }
 
@@ -123,6 +136,7 @@ public class AndroidFileTransferForegroundService : IFileTransferForegroundServi
         {
             _service.FileTransferService = null;
             _service.IsBound = false;
+            _service._bindCompletion?.TrySetResult(false);
         }
     }
 }

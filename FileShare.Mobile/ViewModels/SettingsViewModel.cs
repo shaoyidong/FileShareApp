@@ -23,6 +23,7 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly IFileShareServiceManager _serviceManager;
     private readonly IAlertService _alertService;
     private readonly IPickerService _pickerService;
+    private readonly IPermissionService _permissionService;
     private readonly ILogger<SettingsViewModel> _logger;
     private readonly FileShare.LocalSend.ILocalSendInteropHost? _localSendHost;
 
@@ -31,6 +32,7 @@ public partial class SettingsViewModel : ViewModelBase
         IFileShareServiceManager serviceManager,
         IAlertService alertService,
         IPickerService pickerService,
+        IPermissionService permissionService,
         ILoggerFactory loggerFactory,
         FileShare.LocalSend.ILocalSendInteropHost? localSendHost = null)
     {
@@ -38,10 +40,12 @@ public partial class SettingsViewModel : ViewModelBase
         _serviceManager = serviceManager;
         _alertService = alertService;
         _pickerService = pickerService;
+        _permissionService = permissionService;
         _logger = loggerFactory.CreateLogger<SettingsViewModel>();
         _localSendHost = localSendHost;
 
         LoadSettings();
+        RefreshStorageAccessState();
     }
 
     [ObservableProperty]
@@ -81,6 +85,58 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
+
+    /// <summary>当前平台是否支持「所有文件访问权限」（Android 11+ 才显示对应设置项）。</summary>
+    [ObservableProperty]
+    public partial bool IsAllFilesAccessSupported { get; set; }
+
+    /// <summary>「所有文件访问权限」当前是否已开启。</summary>
+    [ObservableProperty]
+    public partial bool IsAllFilesAccessGranted { get; set; }
+
+    /// <summary>设置页展示的权限状态说明。</summary>
+    [ObservableProperty]
+    public partial string AllFilesAccessStatusText { get; set; } = string.Empty;
+
+    /// <summary>是否显示「去开启」按钮。</summary>
+    public bool NeedsAllFilesAccess => IsAllFilesAccessSupported && !IsAllFilesAccessGranted;
+
+    partial void OnIsAllFilesAccessSupportedChanged(bool value) => OnPropertyChanged(nameof(NeedsAllFilesAccess));
+
+    partial void OnIsAllFilesAccessGrantedChanged(bool value) => OnPropertyChanged(nameof(NeedsAllFilesAccess));
+
+    /// <summary>
+    /// 重新读取权限状态。页面每次显示时调用，确保从系统设置页返回后状态立即刷新；
+    /// 未开启时接收目录会回退到应用专属目录，因此无需重启应用。
+    /// </summary>
+    public void RefreshStorageAccessState()
+    {
+        IsAllFilesAccessSupported = _permissionService.SupportsAllFilesAccess;
+        IsAllFilesAccessGranted = _permissionService.IsAllFilesAccessGranted;
+        AllFilesAccessStatusText = !IsAllFilesAccessSupported
+            ? string.Empty
+            : IsAllFilesAccessGranted
+                ? L.Get("已开启：接收的文件会保存到相册 / 下载等公共目录")
+                : L.Get("未开启：接收的文件会保存到应用专属目录");
+    }
+
+    [RelayCommand]
+    private async Task RequestAllFilesAccessAsync()
+    {
+        try
+        {
+            var granted = await _permissionService.RequestAllFilesAccessAsync();
+            RefreshStorageAccessState();
+            await _alertService.DisplayToastAsync(granted
+                ? L.Get("已开启所有文件访问权限，接收的文件会保存到公共目录")
+                : L.Get("尚未开启所有文件访问权限，接收的文件仍保存到应用专属目录"));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            _logger.LogWarning(ex, "申请所有文件访问权限失败");
+            await _alertService.DisplayToastAsync(L.Get("无法打开系统权限页面，请到系统设置中手动开启"));
+        }
+    }
 
     /// <summary>同名文件处理策略选项。</summary>
     public string[] ConflictPolicies { get; } = { L.Get("自动重命名"), L.Get("覆盖同名文件") };

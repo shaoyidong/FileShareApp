@@ -352,7 +352,7 @@ public sealed class LocalSendSender
         var useHttps = protocolType == ProtocolTypeV2.Https;
         var protocol = useHttps ? ProtocolType.Https : ProtocolType.Http;
 
-        var placeholder = new LocalSendPeer("localsend:probe", ipAddress, ipAddress, (ushort)port, protocolType, string.Empty);
+        var placeholder = new LocalSendPeer(LocalSendDefaults.DeviceIdPrefix + "probe", ipAddress, ipAddress, (ushort)port, protocolType, string.Empty);
         using var pinned = useHttps ? PinnedHttpClient.Create(placeholder, endpoint, _identity, _trustStore, TimeSpan.FromSeconds(5), _logger) : null;
         if (useHttps && pinned is null)
         {
@@ -387,7 +387,7 @@ public sealed class LocalSendSender
             }
 
             return new LocalSendPeer(
-                DeviceId: "localsend:" + fingerprint,
+                DeviceId: LocalSendDefaults.DeviceIdPrefix + fingerprint,
                 Alias: string.IsNullOrWhiteSpace(info.Alias) ? ipAddress : info.Alias,
                 IpAddress: ipAddress,
                 Port: (ushort)port,

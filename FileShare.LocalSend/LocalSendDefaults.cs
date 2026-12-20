@@ -13,4 +13,10 @@ public static class LocalSendDefaults
 
     /// <summary>互通层在注册 / 组播宣告中声明的协议版本。</summary>
     public const string AnnounceVersion = LocalSendProtocol.AnnounceVersion;
+
+    /// <summary>
+    /// LocalSend 对端设备 ID 的统一前缀（<c>localsend:&lt;fingerprint或IP&gt;</c>），
+    /// 用于与自有协议设备区分；互通层、界面映射层与测试共用这一处定义。
+    /// </summary>
+    public const string DeviceIdPrefix = "localsend:";
 }

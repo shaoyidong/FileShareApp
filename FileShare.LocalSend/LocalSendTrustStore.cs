@@ -38,7 +38,7 @@ public sealed class LocalSendTrustStore
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             // 损坏就当空库
         }
@@ -114,7 +114,7 @@ public sealed class LocalSendTrustStore
             File.WriteAllText(_filePath, JsonSerializer.Serialize(
                 _pins, LocalSendIdentityJsonContext.Default.StringMap));
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // 持久化失败不影响本次运行
         }

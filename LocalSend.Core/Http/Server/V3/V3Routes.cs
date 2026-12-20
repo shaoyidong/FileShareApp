@@ -48,7 +48,7 @@ public sealed class V3Routes
         {
             nonce = Base64UrlUtil.Decode(payload.Nonce);
         }
-        catch
+        catch (FormatException)
         {
             throw AppError.BadRequest("Invalid nonce format");
         }
@@ -123,9 +123,9 @@ public static class RequestClientInfoExtensions
             {
                 return CertVerifier.PublicKeyFromCertDer(info.Cert);
             }
-            catch
+            catch (Exception ex) when (ex is ArgumentException or IOException or InvalidCastException or InvalidOperationException or InvalidDataException or FormatException)
             {
-                // 提取公钥失败时退回到 IP。
+                // 提取公钥失败时退回到 IP（ASN.1 解析异常由 BouncyCastle 以 IOException/ArgumentException 抛出）
             }
         }
         return info.Ip.ToString();

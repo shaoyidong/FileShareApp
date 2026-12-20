@@ -157,8 +157,7 @@ public sealed partial class DeviceListViewModel : ObservableObject
         {
             IsScanning = true;
             _shell.StatusMessage = Loc.Get("正在扫描设备...");
-            await _serviceManager.RefreshDevicesAsync();
-            await Task.Delay(2000); // 等待设备响应
+            await RefreshAndWaitForDiscoverySettleAsync().ConfigureAwait(true);
             _shell.StatusMessage = Loc.F("扫描完成，当前在线 {0} 台设备", Devices.Count);
         }
         catch (Exception ex)
@@ -169,6 +168,57 @@ public sealed partial class DeviceListViewModel : ObservableObject
         finally
         {
             IsScanning = false;
+        }
+    }
+
+    /// <summary>
+    /// 发出查询后等待响应收敛：每收到一台新设备就重新计时，安静窗口内无新设备即提前结束；
+    /// 最长不超过 2 秒（旧实现无条件固定等待 2 秒，响应快时也要空等）。
+    /// </summary>
+    private async Task RefreshAndWaitForDiscoverySettleAsync()
+    {
+        const int QuietWindowMs = 500;
+        const int MaxWaitMs = 2000;
+
+        using var signal = new SemaphoreSlim(0);
+        void OnDiscovered(DeviceInfo _)
+        {
+            // 信号量只用于唤醒等待，不限制计数上限
+            try
+            {
+                signal.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // 本轮刷新已结束并释放信号量（事件回调晚到）
+            }
+        }
+
+        _serviceManager.OnDeviceDiscovered += OnDiscovered;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await _serviceManager.RefreshDevicesAsync().ConfigureAwait(true);
+
+            while (stopwatch.ElapsedMilliseconds < MaxWaitMs)
+            {
+                var remaining = (int)Math.Max(0, MaxWaitMs - stopwatch.ElapsedMilliseconds);
+                var wait = Math.Min(QuietWindowMs, remaining);
+                if (wait <= 0)
+                {
+                    break;
+                }
+
+                if (!await signal.WaitAsync(wait).ConfigureAwait(true))
+                {
+                    // 安静窗口内没有新设备到达，认为本轮响应结束
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            _serviceManager.OnDeviceDiscovered -= OnDiscovered;
         }
     }
 

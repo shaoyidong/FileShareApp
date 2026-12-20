@@ -47,7 +47,7 @@ public static class LocalSendMessageCodec
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is FormatException or DecoderFallbackException)
         {
             // 不是合法 base64 / 不是合法 UTF-8：按原文处理
         }

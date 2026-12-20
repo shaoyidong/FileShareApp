@@ -60,7 +60,7 @@ public class LocalSendDeviceListTests
         // 触发发现事件（模拟组播发现）
         host.Raise(h => h.PeerDiscovered += null, peer);
 
-        var item = Assert.Single(viewModel.Devices);
+        var item = Assert.Single(viewModel.DeviceList.Devices);
         Assert.True(item.IsLocalSend);
         Assert.Equal("localsend:abc", item.DeviceId);
         Assert.Equal("Phone", item.DeviceName);
@@ -72,7 +72,7 @@ public class LocalSendDeviceListTests
 
         // 重复发现不应产生重复项
         host.Raise(h => h.PeerDiscovered += null, peer);
-        Assert.Single(viewModel.Devices);
+        Assert.Single(viewModel.DeviceList.Devices);
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ public class LocalSendDeviceListTests
             SenderId: "peer-1");
 
         messenger.Send(update);
-        Assert.Contains(viewModel.TransferTasks, t => t.TransferId == "msg-1");
+        Assert.Contains(viewModel.TransferList.TransferTasks, t => t.TransferId == "msg-1");
 
         viewModel.Dispose();
 
@@ -130,6 +130,6 @@ public class LocalSendDeviceListTests
             Status: TransferStatus.Completed,
             SenderId: "peer-1");
         messenger.Send(afterDispose);
-        Assert.DoesNotContain(viewModel.TransferTasks, t => t.TransferId == "msg-2");
+        Assert.DoesNotContain(viewModel.TransferList.TransferTasks, t => t.TransferId == "msg-2");
     }
 }

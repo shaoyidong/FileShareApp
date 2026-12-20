@@ -23,7 +23,6 @@ public static class FileSaver
         // 把 target 解析成统一的 (binary_tx, result_task) 二元组。
         Channel<byte[]> binaryTx;
         Task<Result<Unit, string>> resultTask;
-        Channel<ulong>? progressTx = null;
 
         switch (target)
         {
@@ -32,10 +31,9 @@ public static class FileSaver
                 resultTask = s.ResultRx.Task;
                 break;
             case FileUploadTarget.PathTarget p:
-                var (tx, rx) = SpawnFileWriter(p.Path, fileSize, p.ResultTx);
+                var (tx, rx) = SpawnFileWriter(p.Path, fileSize, p.ResultTx, p.ProgressTx);
                 binaryTx = tx;
                 resultTask = rx;
-                progressTx = p.ProgressTx;
                 break;
             default:
                 throw new InvalidOperationException("Unknown FileUploadTarget");
@@ -59,7 +57,9 @@ public static class FileSaver
                 }
             }
         }
-        catch
+        // 读取端失败（对端断开、请求体不完整、取消）统一转成落盘失败；
+        // 异常来源限定为流读取/通道写入，其余异常继续向上抛给路由层处理。
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or System.Net.Sockets.SocketException)
         {
             streamError = true;
         }
@@ -79,11 +79,12 @@ public static class FileSaver
 
     /// <summary>
     /// 启动后台任务，把接收到的数据块写入 <paramref name="path"/>。
-    /// 返回写入通道与最终结果的 Task。
+    /// 返回写入通道与最终结果的 Task；<paramref name="progressTx"/> 非空时每写入一块上报累计字节数。
     /// 对应 Rust 端 <c>spawn_file_writer</c>。
     /// </summary>
     private static (Channel<byte[]> Tx, Task<Result<Unit, string>> Result) SpawnFileWriter(
-        string path, ulong expectedSize, TaskCompletionSource<Result<Unit, string>> resultTcs)
+        string path, ulong expectedSize, TaskCompletionSource<Result<Unit, string>> resultTcs,
+        Channel<ulong>? progressTx)
     {
         var channel = Channel.CreateBounded<byte[]>(UploadChannelCapacity);
         var internalTcs = new TaskCompletionSource<Result<Unit, string>>();
@@ -111,6 +112,7 @@ public static class FileSaver
                         return;
                     }
                     await fs.WriteAsync(chunk).ConfigureAwait(false);
+                    progressTx?.Writer.TryWrite(written);
                 }
                 await fs.FlushAsync().ConfigureAwait(false);
                 if (written != expectedSize)
@@ -130,6 +132,11 @@ public static class FileSaver
                 var err = Result<Unit, string>.Err(ex.Message);
                 resultTcs.TrySetResult(err);
                 internalTcs.TrySetResult(err);
+            }
+            finally
+            {
+                // 无论成功/失败都关闭进度通道，消费者据此结束监听（不再轮询文件大小）。
+                progressTx?.Writer.TryComplete();
             }
         });
 

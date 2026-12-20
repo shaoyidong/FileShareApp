@@ -172,7 +172,7 @@ public static class LocalNetworkHelper
                     resultRank.Add((unicast.Address, mask, rank));
                 }
             }
-            catch
+            catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException or InvalidOperationException or SocketException)
             {
                 // 单块网卡枚举失败不影响其它网卡
             }
@@ -248,7 +248,7 @@ public static class LocalNetworkHelper
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
         {
             // 忽略：下面统一回退到回环地址
         }
@@ -342,7 +342,7 @@ public static class LocalNetworkHelper
 
             return fallback;
         }
-        catch
+        catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException or InvalidOperationException or SocketException)
         {
             return null;
         }

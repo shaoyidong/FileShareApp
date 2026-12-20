@@ -14,6 +14,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -226,7 +228,7 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
                     _identity.CertPem, _identity.PrivateKeyPem, trace: LsLog.Trace);
                 useHttps = !TlsCertificateLoader.LastLoadUsedEphemeralKey;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException or FormatException or ArgumentException)
             {
                 useHttps = false;
                 _logger.LogWarning(ex, "校验本机 LocalSend 证书失败，退化为 HTTP");
@@ -345,14 +347,14 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
         }
 
 
-        var peer = new LocalSendPeer(
-            DeviceId: "localsend:" + key,
-            Alias: string.IsNullOrWhiteSpace(info.Alias) ? ip.ToString() : info.Alias,
-            IpAddress: ip.ToString(),
-            Port: info.Port == 0 ? (ushort)LocalSendProtocol.DefaultPort : info.Port,
-            Protocol: info.Protocol,
-            Fingerprint: fingerprint,
-            DeviceType: info.DeviceType ?? global::LocalSend.Core.Model.DeviceType.Desktop);
+        var peer = CreatePeer(
+            key,
+            string.IsNullOrWhiteSpace(info.Alias) ? ip.ToString() : info.Alias,
+            ip.ToString(),
+            info.Port == 0 ? (ushort)LocalSendProtocol.DefaultPort : info.Port,
+            info.Protocol,
+            fingerprint,
+            info.DeviceType);
 
         if (!_peerTracker.Add(key, peer))
         {
@@ -366,15 +368,34 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
         return true;
     }
 
+    /// <summary>统一构造 LocalSend 对端记录，保证设备 ID 前缀 / 默认端口 / 默认设备类型只有一份规则。</summary>
+    private static LocalSendPeer CreatePeer(
+        string key,
+        string alias,
+        string ipAddress,
+        ushort port,
+        ProtocolTypeV2 protocol,
+        string fingerprint,
+        global::LocalSend.Core.Model.DeviceType? deviceType)
+        => new(
+            DeviceId: LocalSendDefaults.DeviceIdPrefix + key,
+            Alias: alias,
+            IpAddress: ipAddress,
+            Port: port,
+            Protocol: protocol,
+            Fingerprint: fingerprint,
+            DeviceType: deviceType ?? global::LocalSend.Core.Model.DeviceType.Desktop);
+
     /// <summary>
     /// 周期性清理长时间不再宣告的 LocalSend 设备（对方下线 / 退出后不会再发包），
     /// 并通过 <see cref="PeerLost"/> 通知界面把设备从列表中移除。
     /// </summary>
     private async Task CleanupPeersLoopAsync(CancellationToken cancellationToken)
     {
-        while (!cancellationToken.IsCancellationRequested)
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(PeerCleanupIntervalMs));
+        try
         {
-            try
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
                 foreach (var peer in _peerTracker.RemoveExpired(TimeSpan.FromSeconds(PeerExpirySeconds)))
                 {
@@ -385,20 +406,19 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
                     }
                     catch (Exception ex)
                     {
+                        // 界面事件回调异常不能终止清理循环
                         _logger.LogWarning(ex, "通知界面移除 LocalSend 设备失败");
                     }
                 }
-
-                await Task.Delay(PeerCleanupIntervalMs, cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "清理 LocalSend 设备失败");
-            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常停止
+        }
+        catch (ObjectDisposedException)
+        {
+            // 取消令牌已释放（宿主关闭竞态）
         }
     }
 
@@ -417,14 +437,14 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
         }
 
 
-        var peer = new LocalSendPeer(
-            DeviceId: "localsend:" + key,
-            Alias: string.IsNullOrWhiteSpace(info.Alias) ? info.IP.ToString() : info.Alias,
-            IpAddress: info.IP.ToString(),
-            Port: info.Port,
-            Protocol: info.Protocol,
-            Fingerprint: info.Fingerprint,
-            DeviceType: info.DeviceType ?? global::LocalSend.Core.Model.DeviceType.Desktop);
+        var peer = CreatePeer(
+            key,
+            string.IsNullOrWhiteSpace(info.Alias) ? info.IP.ToString() : info.Alias,
+            info.IP.ToString(),
+            info.Port,
+            info.Protocol,
+            info.Fingerprint ?? string.Empty,
+            info.DeviceType);
 
         if (_peerTracker.Add(key, peer))
         {
@@ -440,7 +460,7 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
             var addresses = global::FileShare.Core.Network.LocalNetworkHelper.GetLocalIPv4Addresses();
             return addresses.Count > 0 ? addresses[0].ToString() : null;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is SocketException or InvalidOperationException or ArgumentException)
         {
             return null;
         }
@@ -455,18 +475,18 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
         {
             _cts?.Cancel();
         }
-        catch (Exception)
+        catch (ObjectDisposedException)
         {
-            // 忽略
+            // 忽略：已释放
         }
 
         try
         {
             _multicast?.Dispose();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
         {
-            // 忽略
+            // 忽略：释放竞态
         }
 
         _sender = null;

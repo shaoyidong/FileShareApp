@@ -2,6 +2,7 @@
 using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace FileShare.Crypto
@@ -127,8 +128,9 @@ namespace FileShare.Crypto
                 saltBytes = Base64UrlUtil.Decode(saltBase64);
                 verifySalt(saltBytes);
             }
-            catch
+            catch (Exception ex) when (ex is FormatException or InvalidOperationException)
             {
+                // Base64 非法 → FormatException；salt 过期/长度不符/nonce 不匹配 → InvalidOperationException
                 return false;
             }
 
@@ -148,7 +150,7 @@ namespace FileShare.Crypto
             {
                 signature = Base64UrlUtil.Decode(signatureBase64);
             }
-            catch
+            catch (FormatException)
             {
                 return false;
             }
@@ -157,8 +159,9 @@ namespace FileShare.Crypto
             {
                 publicKey.Verify(expectedDigest, signature);
             }
-            catch
+            catch (CryptographicException)
             {
+                // 签名校验失败的统一异常类型（Ed25519 / RSA-PSS 实现均已转换为 CryptographicException）
                 return false;
             }
             return true;

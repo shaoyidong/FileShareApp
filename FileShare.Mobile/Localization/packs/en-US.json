@@ -222,6 +222,20 @@
     "已取消": "Cancelled",
     "未知状态": "Unknown",
     "将按文件类型自动归类保存": "Will be auto-sorted by file type",
-    "将保存到：{0}": "Will be saved to: {0}"
+    "将保存到：{0}": "Will be saved to: {0}",
+    "存储权限": "Storage permission",
+    "所有文件访问权限": "All files access",
+    "去开启": "Open settings",
+    "暂不": "Not now",
+    "开启后，接收的照片、视频和文件会直接保存到相册、下载等公共目录；未开启时保存到应用专属目录（文件管理器不易找到）。": "When enabled, received photos, videos and files are saved directly to public folders such as Pictures and Downloads. Otherwise they are saved to the app-specific folder, which is hard to find in file managers.",
+    "已开启：接收的文件会保存到相册 / 下载等公共目录": "Enabled: received files are saved to public folders such as Pictures and Downloads",
+    "未开启：接收的文件会保存到应用专属目录": "Disabled: received files are saved to the app-specific folder",
+    "已开启所有文件访问权限，接收的文件会保存到公共目录": "All files access enabled. Received files will be saved to public folders",
+    "尚未开启所有文件访问权限，接收的文件仍保存到应用专属目录": "All files access is still off. Received files will stay in the app-specific folder",
+    "无法打开系统权限页面，请到系统设置中手动开启": "Unable to open the system permission page. Please enable it manually in system settings",
+    "开启「所有文件访问权限」": "Enable \"All files access\"",
+    "开启后，接收到的照片、视频和文件会直接保存到相册、下载等公共目录，方便在文件管理器中查看。\n\n未开启时，文件会保存到应用专属目录（应用卸载时会一并删除）。": "When enabled, received photos, videos and files are saved directly to public folders like Pictures and Downloads, so they are easy to find in file managers.\n\nWhen disabled, files are saved to the app-specific folder (deleted when the app is uninstalled).",
+    "可随时在「设置 - 存储权限」中开启": "You can enable it anytime in Settings - Storage permission",
+    "尚未开启，接收的文件将保存到应用专属目录": "Not enabled. Received files will be saved to the app-specific folder"
   }
 }

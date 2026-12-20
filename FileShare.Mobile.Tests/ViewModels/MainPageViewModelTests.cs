@@ -22,6 +22,7 @@ namespace FileShare.Mobile.Tests.ViewModels
         private readonly Mock<IPickerService> _mockFilePickerService;
         private readonly Mock<IAppManagementService> _mockAppManagementService;
         private readonly Mock<IAppSettingsService> _mockSettingsService;
+        private readonly Mock<IPermissionService> _mockPermissionService;
         private readonly MainPageViewModel _viewModel;
 
         public MainPageViewModelTests()
@@ -38,6 +39,7 @@ namespace FileShare.Mobile.Tests.ViewModels
             _mockAppManagementService = new Mock<IAppManagementService>();
             _mockSettingsService = new Mock<IAppSettingsService>();
             _mockSettingsService.SetupGet(s => s.Current).Returns(new AppSettings());
+            _mockPermissionService = new Mock<IPermissionService>();
 
             _mockServiceManager.Setup(m => m.GetLocalDeviceInfo())
                 .Returns(new Core.Models.DeviceInfo
@@ -64,7 +66,8 @@ namespace FileShare.Mobile.Tests.ViewModels
                 _mockFilePickerService.Object,
                 _mockSettingsService.Object,
                 _mockAppManagementService.Object,
-                NullLoggerFactory.Instance);
+                NullLoggerFactory.Instance,
+                permissionService: _mockPermissionService.Object);
         }
 
         public void Dispose()
@@ -75,14 +78,14 @@ namespace FileShare.Mobile.Tests.ViewModels
         [Fact]
         public void Constructor_Initializes_Properties()
         {
-            Assert.NotNull(_viewModel.Devices);
-            Assert.NotNull(_viewModel.TransferTasks);
-            Assert.NotNull(_viewModel.SentTransferTasks);
-            Assert.NotNull(_viewModel.ReceivedTransferTasks);
-            Assert.NotNull(_viewModel.RefreshDevicesCommand);
-            Assert.NotNull(_viewModel.SendFileCommand);
+            Assert.NotNull(_viewModel.DeviceList.Devices);
+            Assert.NotNull(_viewModel.TransferList.TransferTasks);
+            Assert.NotNull(_viewModel.TransferList.SentTransferTasks);
+            Assert.NotNull(_viewModel.TransferList.ReceivedTransferTasks);
+            Assert.NotNull(_viewModel.DeviceList.RefreshDevicesCommand);
+            Assert.NotNull(_viewModel.Sender.SendFileCommand);
             Assert.Equal("准备就绪", _viewModel.StatusMessage);
-            Assert.False(_viewModel.IsScanning);
+            Assert.False(_viewModel.DeviceList.IsScanning);
         }
 
         [Fact]
@@ -90,7 +93,7 @@ namespace FileShare.Mobile.Tests.ViewModels
         {
             var initialStatus = _viewModel.StatusMessage;
 
-            _viewModel.RefreshDevicesCommand.Execute(null);
+            _viewModel.DeviceList.RefreshDevicesCommand.Execute(null);
 
             await WaitUntilAsync(() => _viewModel.StatusMessage == "扫描完成");
             Assert.NotEqual(initialStatus, _viewModel.StatusMessage);
@@ -105,9 +108,9 @@ namespace FileShare.Mobile.Tests.ViewModels
                 .Setup(a => a.DisplayToastAsync("请先选择目标设备", It.IsAny<double>()))
                 .Callback(() => toastShown = true)
                 .Returns(Task.CompletedTask);
-            _viewModel.SelectedDevice = null;
+            _viewModel.DeviceList.SelectedDevice = null;
 
-            _viewModel.SendFileCommand.Execute(null);
+            _viewModel.Sender.SendFileCommand.Execute(null);
 
             await WaitUntilAsync(() => toastShown);
             _mockAlertService.Verify(a => a.DisplayToastAsync("请先选择目标设备", It.IsAny<double>()), Times.Once);
@@ -128,7 +131,7 @@ namespace FileShare.Mobile.Tests.ViewModels
 
             _mockServiceManager.Raise(m => m.OnDeviceDiscovered += null, remoteDevice);
 
-            Assert.Contains(_viewModel.Devices, d => d.DeviceId == "remote-device-1");
+            Assert.Contains(_viewModel.DeviceList.Devices, d => d.DeviceId == "remote-device-1");
         }
 
         [Fact]
@@ -147,10 +150,10 @@ namespace FileShare.Mobile.Tests.ViewModels
 
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, transferInfo);
 
-            Assert.Single(_viewModel.TransferTasks);
-            Assert.Single(_viewModel.SentTransferTasks);
-            Assert.Empty(_viewModel.ReceivedTransferTasks);
-            Assert.Equal("test-transfer-1", _viewModel.TransferTasks[0].TransferId);
+            Assert.Single(_viewModel.TransferList.TransferTasks);
+            Assert.Single(_viewModel.TransferList.SentTransferTasks);
+            Assert.Empty(_viewModel.TransferList.ReceivedTransferTasks);
+            Assert.Equal("test-transfer-1", _viewModel.TransferList.TransferTasks[0].TransferId);
         }
 
         [Fact]
@@ -181,8 +184,8 @@ namespace FileShare.Mobile.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, initialTransferInfo);
             _mockServiceManager.Raise(m => m.OnTransferProgressUpdated += null, updatedTransferInfo);
 
-            Assert.Single(_viewModel.TransferTasks);
-            var transferTask = _viewModel.TransferTasks[0];
+            Assert.Single(_viewModel.TransferList.TransferTasks);
+            var transferTask = _viewModel.TransferList.TransferTasks[0];
             Assert.Equal(TransferStatus.Transferring, transferTask.Status);
             Assert.Equal(512, transferTask.TransferredSize);
             Assert.Equal(50, transferTask.ProgressPercentage);
@@ -218,8 +221,8 @@ namespace FileShare.Mobile.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferCompleted += null, completedTransferInfo, (string?)null);
 #pragma warning restore CS8625
 
-            Assert.Single(_viewModel.TransferTasks);
-            var transferTask = _viewModel.TransferTasks[0];
+            Assert.Single(_viewModel.TransferList.TransferTasks);
+            var transferTask = _viewModel.TransferList.TransferTasks[0];
             Assert.Equal(TransferStatus.Completed, transferTask.Status);
             Assert.Equal(1024, transferTask.TransferredSize);
             Assert.Equal(100, transferTask.ProgressPercentage);
@@ -236,7 +239,7 @@ namespace FileShare.Mobile.Tests.ViewModels
                 Status = TransferStatus.Pending
             };
 
-            _viewModel.RejectTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RejectTransferCommand.Execute(transferViewModel);
 
             _mockServiceManager.Verify(m => m.HandleTransferRequest("test-transfer-1", false, null), Times.Once);
         }
@@ -251,12 +254,12 @@ namespace FileShare.Mobile.Tests.ViewModels
                 Status = TransferStatus.Pending,
                 SenderId = "test-device-id"
             };
-            _viewModel.TransferTasks.Add(transferViewModel);
-            _viewModel.SentTransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.TransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
-            _viewModel.RemoveTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
 
-            await WaitUntilAsync(() => _viewModel.TransferTasks.Count == 0 && _viewModel.SentTransferTasks.Count == 0);
+            await WaitUntilAsync(() => _viewModel.TransferList.TransferTasks.Count == 0 && _viewModel.TransferList.SentTransferTasks.Count == 0);
             _mockServiceManager.Verify(m => m.CancelTransfer("test-transfer-1"), Times.Once);
         }
 
@@ -270,15 +273,15 @@ namespace FileShare.Mobile.Tests.ViewModels
                 Status = TransferStatus.Transferring,
                 SenderId = "test-device-id"
             };
-            _viewModel.TransferTasks.Add(transferViewModel);
-            _viewModel.SentTransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.TransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
             _mockAlertService.Setup(a => a.DisplayAlertAsync("确认移除", "正在传输中，确定要移除吗？", "确定", "取消"))
                 .ReturnsAsync(true);
 
-            _viewModel.RemoveTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
 
-            await WaitUntilAsync(() => _viewModel.TransferTasks.Count == 0 && _viewModel.SentTransferTasks.Count == 0);
+            await WaitUntilAsync(() => _viewModel.TransferList.TransferTasks.Count == 0 && _viewModel.TransferList.SentTransferTasks.Count == 0);
             _mockServiceManager.Verify(m => m.CancelTransfer("test-transfer-1"), Times.Once);
         }
 
@@ -292,12 +295,12 @@ namespace FileShare.Mobile.Tests.ViewModels
                 Status = TransferStatus.Completed,
                 SenderId = "test-device-id"
             };
-            _viewModel.TransferTasks.Add(transferViewModel);
-            _viewModel.SentTransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.TransferTasks.Add(transferViewModel);
+            _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
-            _viewModel.RemoveTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
 
-            await WaitUntilAsync(() => _viewModel.TransferTasks.Count == 0 && _viewModel.SentTransferTasks.Count == 0);
+            await WaitUntilAsync(() => _viewModel.TransferList.TransferTasks.Count == 0 && _viewModel.TransferList.SentTransferTasks.Count == 0);
             _mockServiceManager.Verify(m => m.CancelTransfer(It.IsAny<string>()), Times.Never);
         }
 
@@ -311,7 +314,7 @@ namespace FileShare.Mobile.Tests.ViewModels
                 Status = TransferStatus.Pending
             };
 
-            _viewModel.AcceptTransferCommand.Execute(transferViewModel);
+            _viewModel.TransferList.AcceptTransferCommand.Execute(transferViewModel);
 
             _mockServiceManager.Verify(m => m.HandleTransferRequest("test-transfer-1", true, It.IsAny<string?>()), Times.Once);
         }
@@ -336,7 +339,7 @@ namespace FileShare.Mobile.Tests.ViewModels
                 Port = 5237,
                 IpAddress = "192.168.1.100"
             };
-            _viewModel.SelectedDevice = selectedDevice;
+            _viewModel.DeviceList.SelectedDevice = selectedDevice;
 
             var filePath = "C:\\test\\file.txt";
             var fileResult = new FileResult(filePath);
@@ -349,7 +352,7 @@ namespace FileShare.Mobile.Tests.ViewModels
                 .Callback(() => sent = true)
                 .ReturnsAsync(true);
 
-            _viewModel.SendFileCommand.Execute(null);
+            _viewModel.Sender.SendFileCommand.Execute(null);
 
             await WaitUntilAsync(() => sent);
             _mockForegroundService.Verify(f => f.StartServiceAsync(), Times.Once);
@@ -369,7 +372,7 @@ namespace FileShare.Mobile.Tests.ViewModels
                 Port = 5237,
                 IpAddress = "192.168.1.100"
             };
-            _viewModel.SelectedDevice = selectedDevice;
+            _viewModel.DeviceList.SelectedDevice = selectedDevice;
 
             _mockFilePickerService.Setup(f => f.PickFileAsync(It.Is<PickOptions>(opt =>
                 opt.PickerTitle == "选择要发送的文件")))
@@ -379,13 +382,41 @@ namespace FileShare.Mobile.Tests.ViewModels
             _mockForegroundService.Setup(f => f.StopService())
                 .Callback(() => stopped = true);
 
-            _viewModel.SendFileCommand.Execute(null);
+            _viewModel.Sender.SendFileCommand.Execute(null);
 
             await WaitUntilAsync(() => stopped);
             _mockForegroundService.Verify(f => f.StartServiceAsync(), Times.Once);
             _mockFilePickerService.Verify(f => f.PickFileAsync(It.Is<PickOptions>(opt =>
                 opt.PickerTitle == "选择要发送的文件")), Times.Once);
             _mockForegroundService.Verify(f => f.StopService(), Times.Once);
+        }
+
+        [Fact]
+        public async Task EnsureStorageAccessAsync_WhenPermissionGranted_DoesNotPrompt()
+        {
+            _mockPermissionService.SetupGet(p => p.SupportsAllFilesAccess).Returns(true);
+            _mockPermissionService.SetupGet(p => p.IsAllFilesAccessGranted).Returns(true);
+
+            await _viewModel.EnsureStorageAccessAsync();
+
+            _mockAlertService.Verify(
+                a => a.DisplayAlertAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
+                Times.Never);
+            _mockPermissionService.Verify(p => p.RequestAllFilesAccessAsync(), Times.Never);
+        }
+
+        [Fact]
+        public async Task EnsureStorageAccessAsync_WhenPlatformUnsupported_DoesNotPrompt()
+        {
+            _mockPermissionService.SetupGet(p => p.SupportsAllFilesAccess).Returns(false);
+            _mockPermissionService.SetupGet(p => p.IsAllFilesAccessGranted).Returns(false);
+
+            await _viewModel.EnsureStorageAccessAsync();
+
+            _mockAlertService.Verify(
+                a => a.DisplayAlertAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
+                Times.Never);
+            _mockPermissionService.Verify(p => p.RequestAllFilesAccessAsync(), Times.Never);
         }
 
         private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)

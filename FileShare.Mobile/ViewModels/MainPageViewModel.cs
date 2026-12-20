@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using FileShare.Core.Common;
 using FileShare.Core.Models;
@@ -35,6 +35,10 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
     private readonly IAppManagementService _appManagementService;
     private readonly ILogger<MainPageViewModel> _logger;
     private readonly FileShare.LocalSend.ILocalSendInteropHost? _localSendHost;
+    private readonly IPermissionService? _permissionService;
+
+    private const string StorageAccessPromptKey = "storage_access_prompted_v1";
+    private bool _storageAccessPrompted;
 
     private string _statusMessage = L.Get("准备就绪");
     public string StatusMessage
@@ -73,7 +77,8 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         , IAppSettingsService settingsService
         , IAppManagementService appManagementService
         , ILoggerFactory loggerFactory
-        , FileShare.LocalSend.ILocalSendInteropHost? localSendHost = null)
+        , FileShare.LocalSend.ILocalSendInteropHost? localSendHost = null
+        , IPermissionService? permissionService = null)
     {
         _uiContext = SynchronizationContext.Current ?? new SynchronizationContext();
         _serviceManager = fileShareServiceManager;
@@ -82,6 +87,7 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         _appManagementService = appManagementService;
         _logger = loggerFactory.CreateLogger<MainPageViewModel>();
         _localSendHost = localSendHost;
+        _permissionService = permissionService;
 
         // 保存本地设备信息
         var localDevice = _serviceManager.GetLocalDeviceInfo();
@@ -113,9 +119,6 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
             _serviceManager, alertService, fileTransferService, filePickerService, localSendHost, DeviceList, TransferList, this,
             loggerFactory.CreateLogger<SendViewModel>());
 
-        DeviceList.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName);
-        Sender.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName);
-        TransferList.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName);
 
         // TLS/TOFU：首次信任静默记录；证书指纹变化必须提示用户（否则连接会莫名其妙失败）
         _serviceManager.OnFirstUseTrusted += OnFirstUseTrusted;
@@ -194,6 +197,75 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
                 await NavigateToAppList();
                 break;
 #endif
+        }
+    }
+
+    /// <summary>
+    /// 进入首页后检查 Android 11+「所有文件访问权限」：未开启时提示一次并可直接跳到系统设置页。
+    /// 未开启不影响接收（文件回退到应用专属目录），因此用户选择「暂不」后不再重复打扰，
+    /// 之后仍可在设置页的「存储权限」中开启。
+    /// </summary>
+    public async Task EnsureStorageAccessAsync()
+    {
+        if (_storageAccessPrompted || _permissionService is null || !_permissionService.SupportsAllFilesAccess)
+        {
+            return;
+        }
+
+        _storageAccessPrompted = true;
+        if (_permissionService.IsAllFilesAccessGranted || HasPromptedStorageAccess())
+        {
+            return;
+        }
+
+        try
+        {
+            var goSettings = await _alertService.DisplayAlertAsync(
+                L.Get("开启「所有文件访问权限」"),
+                L.Get("开启后，接收到的照片、视频和文件会直接保存到相册、下载等公共目录，方便在文件管理器中查看。\n\n未开启时，文件会保存到应用专属目录（应用卸载时会一并删除）。"),
+                L.Get("去开启"),
+                L.Get("暂不"));
+
+            MarkStorageAccessPrompted();
+
+            if (!goSettings)
+            {
+                await _alertService.DisplayToastAsync(L.Get("可随时在「设置 - 存储权限」中开启"));
+                return;
+            }
+
+            var granted = await _permissionService.RequestAllFilesAccessAsync();
+            await _alertService.DisplayToastAsync(granted
+                ? L.Get("已开启所有文件访问权限，接收的文件会保存到公共目录")
+                : L.Get("尚未开启，接收的文件将保存到应用专属目录"));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            _logger.LogWarning(ex, "引导开启所有文件访问权限失败");
+        }
+    }
+
+    private static bool HasPromptedStorageAccess()
+    {
+        try
+        {
+            return Preferences.Default.Get(StorageAccessPromptKey, false);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static void MarkStorageAccessPrompted()
+    {
+        try
+        {
+            Preferences.Default.Set(StorageAccessPromptKey, true);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+        {
+            // 偏好存储不可用时仅本次会话不重复提示
         }
     }
 
@@ -340,88 +412,6 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         RunOnUiThread(() => SafeFireAndForget.Run(
             action,
             ex => _logger.LogWarning(ex, "在 UI 线程执行异步操作失败")));
-
-    #region 子视图模型转发（XAML / 测试仍以 MainPageViewModel 为入口）
-
-    public ObservableCollection<DeviceInfo> Devices => DeviceList.Devices;
-
-    public DeviceInfo? SelectedDevice
-    {
-        get => DeviceList.SelectedDevice;
-        set => DeviceList.SelectedDevice = value;
-    }
-
-    public bool IsDeviceSelected => DeviceList.IsDeviceSelected;
-
-    public bool HasDevices => DeviceList.HasDevices;
-
-    public string DeviceCountText => DeviceList.DeviceCountText;
-
-    public bool IsScanning
-    {
-        get => DeviceList.IsScanning;
-        set => DeviceList.IsScanning = value;
-    }
-
-    public bool IsNotScanning => DeviceList.IsNotScanning;
-
-    public bool IsRefreshing
-    {
-        get => DeviceList.IsRefreshing;
-        set => DeviceList.IsRefreshing = value;
-    }
-
-    public bool IsSubnetScanning
-    {
-        get => DeviceList.IsSubnetScanning;
-        set => DeviceList.IsSubnetScanning = value;
-    }
-
-    public bool IsNotSubnetScanning => DeviceList.IsNotSubnetScanning;
-
-    public double SubnetScanProgress01
-    {
-        get => DeviceList.SubnetScanProgress01;
-        set => DeviceList.SubnetScanProgress01 = value;
-    }
-
-    public string SubnetCidr
-    {
-        get => DeviceList.SubnetCidr;
-        set => DeviceList.SubnetCidr = value;
-    }
-
-    public string ManualAddress
-    {
-        get => DeviceList.ManualAddress;
-        set => DeviceList.ManualAddress = value;
-    }
-
-    public ICommand RefreshDevicesCommand => DeviceList.RefreshDevicesCommand;
-    public ICommand ConnectByAddressCommand => DeviceList.ConnectByAddressCommand;
-    public ICommand ScanSubnetCommand => DeviceList.ScanSubnetCommand;
-
-    public ObservableCollection<FileTransferViewModel> TransferTasks => TransferList.TransferTasks;
-    public ObservableCollection<FileTransferViewModel> SentTransferTasks => TransferList.SentTransferTasks;
-    public ObservableCollection<FileTransferViewModel> ReceivedTransferTasks => TransferList.ReceivedTransferTasks;
-
-    public bool HasTransfers => TransferList.HasTransfers;
-
-    public string TransferCountText => TransferList.TransferCountText;
-
-    public ICommand CancelTransferCommand => TransferList.CancelTransferCommand;
-    public ICommand AcceptTransferCommand => TransferList.AcceptTransferCommand;
-    public ICommand RejectTransferCommand => TransferList.RejectTransferCommand;
-    public ICommand RemoveTransferCommand => TransferList.RemoveTransferCommand;
-    public ICommand CopyMessageCommand => TransferList.CopyMessageCommand;
-
-    public ICommand SendFileCommand => Sender.SendFileCommand;
-    public ICommand SendMultipleFilesCommand => Sender.SendMultipleFilesCommand;
-    public ICommand SendMediaCommand => Sender.SendMediaCommand;
-    public ICommand SendFolderCommand => Sender.SendFolderCommand;
-    public ICommand SendTextCommand => Sender.SendTextCommand;
-
-    #endregion
 
     public void Dispose()
     {

@@ -114,7 +114,7 @@ public sealed class DeviceProbeService : IDeviceProbeService, IBatchDeviceProbeS
                 .OrderBy(address => address.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)
                 .ToArray();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
         {
             return Array.Empty<IPAddress>();
         }
@@ -142,7 +142,7 @@ public sealed class DeviceProbeService : IDeviceProbeService, IBatchDeviceProbeS
                     await udp.SendAsync(payload, payload.Length, new IPEndPoint(address, udpPort))
                         .ConfigureAwait(false);
                 }
-                catch
+                catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
                 {
                     // 对端不可达 / ICMP 重置是扫描的预期结果，逐条记日志会把 UI 线程的日志排到锁队尾
                 }
@@ -189,7 +189,7 @@ public sealed class DeviceProbeService : IDeviceProbeService, IBatchDeviceProbeS
         {
             return null;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException)
         {
             _logger.LogDebug(ex, "UDP 探测 {Address} 失败", address);
             return null;
@@ -229,8 +229,9 @@ public sealed class DeviceProbeService : IDeviceProbeService, IBatchDeviceProbeS
             // 超时（无应答）是探活的预期结果；其余失败也不影响扫描结果，统一静默
             return null;
         }
-        catch
+        catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException)
         {
+            // 连接被拒绝/网络不可达等是探活的预期结果，统一静默
             return null;
         }
     }

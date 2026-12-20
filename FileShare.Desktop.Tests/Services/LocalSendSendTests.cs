@@ -52,9 +52,10 @@ public class LocalSendSendTests
         }
     }
 
-    [Fact(Skip = "依赖 Windows 密钥容器，本机拒绝访问")]
+    [Fact]
     public async Task SendFile_OverHttps_WithMutualTls_SavesFile()
     {
+        SkipUnlessPlatformTlsAvailable();
         var root = CreateRoot();
         try
         {
@@ -67,9 +68,10 @@ public class LocalSendSendTests
             var port = GetFreePort();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             using var server = StartServer(port, new TlsConfig { Cert = certPem, PrivateKey = keyPem }, out _);
+            var serverTask = server.StartAsync(cts.Token);
             _ = StartAcceptLoop(server, receiveDirectory, cts.Token);
 
-            await WaitForServerAsync(port, cts.Token);
+            await WaitForServerAsync(port, cts.Token, serverTask);
 
             var sender = CreateSender(root);
             var peer = new LocalSendPeer("localsend:" + fingerprint, "SecureReceiver", "127.0.0.1", (ushort)port, ProtocolTypeV2.Https, fingerprint);
@@ -89,9 +91,10 @@ public class LocalSendSendTests
         }
     }
 
-    [Fact(Skip = "依赖 Windows 密钥容器，本机拒绝访问")]
+    [Fact]
     public async Task SendFile_OverHttps_FingerprintMismatch_IsRefused()
     {
+        SkipUnlessPlatformTlsAvailable();
         var root = CreateRoot();
         try
         {
@@ -104,9 +107,10 @@ public class LocalSendSendTests
             var port = GetFreePort();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             using var server = StartServer(port, new TlsConfig { Cert = certPem, PrivateKey = keyPem }, out _);
+            var serverTask = server.StartAsync(cts.Token);
             _ = StartAcceptLoop(server, receiveDirectory, cts.Token);
 
-            await WaitForServerAsync(port, cts.Token);
+            await WaitForServerAsync(port, cts.Token, serverTask);
 
             var sender = CreateSender(root);
 
@@ -128,6 +132,20 @@ public class LocalSendSendTests
         finally
         {
             TryDelete(root);
+        }
+    }
+
+    /// <summary>
+    /// HTTPS 服务端需要能把私钥导入平台密钥容器；密钥容器不可用（受限环境）时退化为临时密钥，
+    /// Schannel 无法用临时密钥做服务端 TLS，此时在运行期跳过而不是永久禁用测试。
+    /// </summary>
+    private static void SkipUnlessPlatformTlsAvailable()
+    {
+        var (certPem, keyPem, _) = TlsCertificateGenerator.Generate();
+        using var certificate = TlsCertificateLoader.LoadWithPrivateKey(certPem, keyPem);
+        if (TlsCertificateLoader.LastLoadUsedEphemeralKey)
+        {
+            Assert.Skip("本机密钥容器不可用，无法建立 HTTPS 服务端；在密钥容器可写的环境会自动执行");
         }
     }
 
@@ -194,9 +212,10 @@ public class LocalSendSendTests
         Assert.Equal(expectedContent, await File.ReadAllTextAsync(path));
     }
 
-    [Fact(Skip = "依赖 Windows 密钥容器，本机拒绝访问")]
+    [Fact]
     public async Task ProbePeer_RecognizesLocalSendServer()
     {
+        SkipUnlessPlatformTlsAvailable();
         var root = CreateRoot();
         var port = GetFreePort();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));

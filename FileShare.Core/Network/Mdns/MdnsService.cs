@@ -85,7 +85,7 @@ public sealed class MdnsService : IDeviceDiscoveryService
                     _udpClient.JoinMulticastGroup(group, local);
                     joinedAny = true;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is SocketException or ArgumentException or InvalidOperationException)
                 {
                     _logger.LogDebug(ex, "mDNS 在接口 {Ip} 加入多播组失败", local);
                 }
@@ -96,7 +96,11 @@ public sealed class MdnsService : IDeviceDiscoveryService
                 _udpClient.JoinMulticastGroup(group);
             }
             // 限制多播 TTL=255（mDNS 规范），避免跨子网泄漏
-            try { _udpClient.Ttl = 255; } catch (Exception ex) { _logger.LogDebug(ex, "设置 mDNS 组播 TTL 失败（部分平台不支持）"); }
+            try { _udpClient.Ttl = 255; }
+            catch (Exception ex) when (ex is SocketException or ArgumentException or InvalidOperationException or PlatformNotSupportedException)
+            {
+                _logger.LogDebug(ex, "设置 mDNS 组播 TTL 失败（部分平台不支持）");
+            }
         }
         catch (Exception ex)
         {
@@ -141,8 +145,6 @@ public sealed class MdnsService : IDeviceDiscoveryService
             try { await _announceLoopTask.ConfigureAwait(false); } catch (Exception ex) { _logger.LogDebug(ex, "等待 mDNS 公告循环结束时出错"); }
             _announceLoopTask = null;
         }
-
-        await Task.Delay(50).ConfigureAwait(false);
 
         ReleaseResources();
         _logger.LogInformation("mDNS 服务发现已停止");
@@ -189,7 +191,7 @@ public sealed class MdnsService : IDeviceDiscoveryService
                 result = await _udpClient.ReceiveAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException)
             {
                 if (!cancellationToken.IsCancellationRequested && !_isDisposed)
                     _logger.LogWarning(ex, "mDNS 接收失败");
@@ -226,7 +228,7 @@ public sealed class MdnsService : IDeviceDiscoveryService
                 await SendAnnouncementAsync().ConfigureAwait(false);
             }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
             {
                 _logger.LogWarning(ex, "mDNS 周期公告失败");
             }
@@ -442,7 +444,7 @@ public sealed class MdnsService : IDeviceDiscoveryService
                         local.GetAddressBytes());
                     await _udpClient.SendAsync(data, data.Length, _multicastEndPoint).ConfigureAwait(false);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
                 {
                     _logger.LogDebug(ex, "mDNS 经接口 {Ip} 发送公告失败", local);
                 }
@@ -480,7 +482,7 @@ public sealed class MdnsService : IDeviceDiscoveryService
                 _udpClient.Close();
                 _udpClient.Dispose();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
             {
                 _logger.LogWarning(ex, "释放 mDNS UdpClient 失败");
             }
@@ -492,7 +494,7 @@ public sealed class MdnsService : IDeviceDiscoveryService
     {
         if (_isDisposed) return;
         _isDisposed = true;
-        try { _cts?.Cancel(); } catch (Exception ex) { _logger.LogDebug(ex, "取消 mDNS 取消令牌失败"); }
+        try { _cts?.Cancel(); } catch (ObjectDisposedException ex) { _logger.LogDebug(ex, "取消 mDNS 取消令牌失败"); }
         ReleaseResources();
         _cts?.Dispose();
         _sendLock.Dispose();

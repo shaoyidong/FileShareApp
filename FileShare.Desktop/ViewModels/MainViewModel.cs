@@ -1,4 +1,4 @@
-﻿using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.ApplicationLifetimes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -133,11 +133,6 @@ namespace FileShare.Desktop.ViewModels
                 _serviceManager, dialogService, dialogs, clipboard, _settingsService, toastService,
                 appLifetime, localSendHost, DeviceList, this, messenger, localDeviceId,
                 subLoggerFactory.CreateLogger<TransferListViewModel>());
-
-            // 子视图模型属性变化时用同名属性通知转发给视图：XAML 仍以 MainViewModel 为 DataContext
-            DeviceList.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName);
-            Sender.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName);
-            TransferList.PropertyChanged += (_, e) => OnPropertyChanged(e.PropertyName);
 
             _settingsService.Changed += OnSettingsChanged;
             Loc.LanguageChanged += OnLanguageChanged;
@@ -369,113 +364,6 @@ namespace FileShare.Desktop.ViewModels
             RunOnUiThread(() => SafeFireAndForget.Run(
                 action,
                 ex => _logger.LogWarning(ex, "在 UI 线程执行异步操作失败")));
-
-        #region 子视图模型转发（XAML / 测试仍以 MainViewModel 为入口）
-
-        public ObservableCollection<DeviceItemViewModel> Devices => DeviceList.Devices;
-
-        public DeviceItemViewModel? SelectedItem
-        {
-            get => DeviceList.SelectedItem;
-            set => DeviceList.SelectedItem = value;
-        }
-
-        public DeviceInfo? SelectedDevice
-        {
-            get => DeviceList.SelectedDevice;
-            set => DeviceList.SelectedDevice = value;
-        }
-
-        public bool IsDeviceSelected => DeviceList.IsDeviceSelected;
-
-        public string DeviceCountText => DeviceList.DeviceCountText;
-
-        public bool IsScanning
-        {
-            get => DeviceList.IsScanning;
-            set => DeviceList.IsScanning = value;
-        }
-
-        public bool IsSubnetScanning
-        {
-            get => DeviceList.IsSubnetScanning;
-            set => DeviceList.IsSubnetScanning = value;
-        }
-
-        public bool IsConnecting
-        {
-            get => DeviceList.IsConnecting;
-            set => DeviceList.IsConnecting = value;
-        }
-
-        public double SubnetScanProgress
-        {
-            get => DeviceList.SubnetScanProgress;
-            set => DeviceList.SubnetScanProgress = value;
-        }
-
-        public string SubnetCidr
-        {
-            get => DeviceList.SubnetCidr;
-            set => DeviceList.SubnetCidr = value;
-        }
-
-        public string ManualAddress
-        {
-            get => DeviceList.ManualAddress;
-            set => DeviceList.ManualAddress = value;
-        }
-
-        public ICommand RefreshDevicesCommand => DeviceList.RefreshDevicesCommand;
-        public ICommand ConnectByAddressCommand => DeviceList.ConnectByAddressCommand;
-        public ICommand ScanSubnetCommand => DeviceList.ScanSubnetCommand;
-        public ICommand CancelSubnetScanCommand => DeviceList.CancelSubnetScanCommand;
-        public ICommand ToggleFavoriteCommand => DeviceList.ToggleFavoriteCommand;
-
-        public ObservableCollection<FileTransferViewModel> TransferTasks => TransferList.TransferTasks;
-        public ObservableCollection<FileTransferViewModel> SentTransferTasks => TransferList.SentTransferTasks;
-        public ObservableCollection<FileTransferViewModel> ReceivedTransferTasks => TransferList.ReceivedTransferTasks;
-
-        public bool HasTransferTasks => TransferList.HasTransferTasks;
-
-        public ICommand AcceptTransferCommand => TransferList.AcceptTransferCommand;
-        public ICommand RejectTransferCommand => TransferList.RejectTransferCommand;
-        public ICommand RemoveTransferCommand => TransferList.RemoveTransferCommand;
-        public ICommand RetryTransferCommand => TransferList.RetryTransferCommand;
-        public ICommand CopyMessageCommand => TransferList.CopyMessageCommand;
-
-        public ObservableCollection<SendQueueItemViewModel> SendQueue => Sender.Items;
-
-        public bool HasQueue => Sender.HasQueue;
-
-        public string QueueCountText => Sender.QueueCountText;
-
-        public bool IsSending
-        {
-            get => Sender.IsSending;
-            set => Sender.IsSending = value;
-        }
-
-        public bool IsSendPaused
-        {
-            get => Sender.IsSendPaused;
-            set => Sender.IsSendPaused = value;
-        }
-
-        public ICommand SendFileCommand => Sender.SendFileCommand;
-        public ICommand SendFilesCommand => Sender.SendFilesCommand;
-        public ICommand SendFolderCommand => Sender.SendFolderCommand;
-        public ICommand SendTextCommand => Sender.SendTextCommand;
-        public ICommand SendClipboardCommand => Sender.SendClipboardCommand;
-        public ICommand PauseSendCommand => Sender.PauseSendCommand;
-        public ICommand ResumeSendCommand => Sender.ResumeSendCommand;
-        public ICommand CancelSendCommand => Sender.CancelSendCommand;
-        public ICommand MoveQueueUpCommand => Sender.MoveQueueUpCommand;
-        public ICommand MoveQueueDownCommand => Sender.MoveQueueDownCommand;
-        public ICommand RemoveQueueItemCommand => Sender.RemoveQueueItemCommand;
-        public ICommand ClearQueueCommand => Sender.ClearQueueCommand;
-
-        #endregion
 
         public void Dispose()
         {

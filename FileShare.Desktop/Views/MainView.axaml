@@ -26,7 +26,7 @@
                     Spacing="6">
                     <Button
                         Classes="icon"
-                        Command="{Binding RefreshDevicesCommand}"
+                        Command="{Binding DeviceList.RefreshDevicesCommand}"
                         ToolTip.Tip="{loc:Tr '重新广播并收集设备'}">
                         <TextBlock
                             Classes="iconGlyph"
@@ -39,12 +39,12 @@
                     <TextBox
                         Width="170"
                         Watermark="192.168.1.20:5237"
-                        Text="{Binding ManualAddress}" />
+                        Text="{Binding DeviceList.ManualAddress}" />
                     <Button
                         MinWidth="56"
-                        Command="{Binding ConnectByAddressCommand}"
+                        Command="{Binding DeviceList.ConnectByAddressCommand}"
                         Content="{loc:Tr '连接'}"
-                        IsEnabled="{Binding !IsConnecting}" />
+                        IsEnabled="{Binding !DeviceList.IsConnecting}" />
 
                     <Border Classes="separator" Height="20" />
 
@@ -52,17 +52,17 @@
                     <TextBox
                         Width="140"
                         Watermark="192.168.1.0/24"
-                        Text="{Binding SubnetCidr}" />
+                        Text="{Binding DeviceList.SubnetCidr}" />
                     <Button
                         MinWidth="56"
-                        Command="{Binding ScanSubnetCommand}"
+                        Command="{Binding DeviceList.ScanSubnetCommand}"
                         Content="{loc:Tr '扫描'}"
-                        IsVisible="{Binding !IsSubnetScanning}" />
+                        IsVisible="{Binding !DeviceList.IsSubnetScanning}" />
                     <Button
                         MinWidth="56"
-                        Command="{Binding CancelSubnetScanCommand}"
+                        Command="{Binding DeviceList.CancelSubnetScanCommand}"
                         Content="{loc:Tr '停止'}"
-                        IsVisible="{Binding IsSubnetScanning}" />
+                        IsVisible="{Binding DeviceList.IsSubnetScanning}" />
                 </StackPanel>
 
                 <StackPanel
@@ -104,14 +104,14 @@
                         <TextBlock
                             Grid.Column="2"
                             Classes="muted"
-                            Text="{Binding DeviceCountText}" />
+                            Text="{Binding DeviceList.DeviceCountText}" />
                     </Grid>
 
                     <ListBox
                         Grid.Row="1"
                         Margin="0,6,0,0"
-                        ItemsSource="{Binding Devices}"
-                        SelectedItem="{Binding SelectedItem}">
+                        ItemsSource="{Binding DeviceList.Devices}"
+                        SelectedItem="{Binding DeviceList.SelectedItem}">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
                                 <Grid ColumnDefinitions="Auto,*,Auto">
@@ -146,7 +146,7 @@
                                         Grid.Column="2"
                                         VerticalAlignment="Center"
                                         Classes="icon"
-                                        Command="{Binding $parent[UserControl].DataContext.ToggleFavoriteCommand}"
+                                        Command="{Binding $parent[UserControl].DataContext.DeviceList.ToggleFavoriteCommand}"
                                         CommandParameter="{Binding}"
                                         IsVisible="{Binding CanFavorite}"
                                         ToolTip.Tip="{loc:Tr '收藏（可自动接收其文件）'}">
@@ -174,50 +174,50 @@
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Center"
                             Classes="accent"
-                            Command="{Binding SendFilesCommand}"
+                            Command="{Binding Sender.SendFilesCommand}"
                             Content="{loc:Tr '发送文件（可多选）'}"
-                            IsEnabled="{Binding IsDeviceSelected}" />
+                            IsEnabled="{Binding DeviceList.IsDeviceSelected}" />
                         <Grid ColumnDefinitions="*,8,*">
                             <Button
                                 Grid.Column="0"
                                 HorizontalContentAlignment="Center"
-                                Command="{Binding SendFolderCommand}"
+                                Command="{Binding Sender.SendFolderCommand}"
                                 Content="{loc:Tr '发送文件夹'}"
-                                IsEnabled="{Binding IsDeviceSelected}"
+                                IsEnabled="{Binding DeviceList.IsDeviceSelected}"
                                 ToolTip.Tip="{loc:Tr '递归发送整个文件夹，并在对端保留目录结构'}" />
                             <Button
                                 Grid.Column="2"
                                 HorizontalContentAlignment="Center"
-                                Command="{Binding SendTextCommand}"
+                                Command="{Binding Sender.SendTextCommand}"
                                 Content="{loc:Tr '发送文本'}"
-                                IsEnabled="{Binding IsDeviceSelected}"
+                                IsEnabled="{Binding DeviceList.IsDeviceSelected}"
                                 ToolTip.Tip="{loc:Tr '将以文本消息发送，对端可直接复制全文'}" />
                         </Grid>
                         <Button
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Center"
-                            Command="{Binding SendClipboardCommand}"
+                            Command="{Binding Sender.SendClipboardCommand}"
                             Content="{loc:Tr '发送剪贴板'}"
-                            IsEnabled="{Binding IsDeviceSelected}"
+                            IsEnabled="{Binding DeviceList.IsDeviceSelected}"
                             ToolTip.Tip="{loc:Tr '发送系统剪贴板内容：优先文件，其次截图（转为 PNG），最后是文本消息'}" />
-                        <Grid ColumnDefinitions="*,6,*,6,*" IsVisible="{Binding IsSending}">
+                        <Grid ColumnDefinitions="*,6,*,6,*" IsVisible="{Binding Sender.IsSending}">
                             <Button
                                 Grid.Column="0"
                                 HorizontalContentAlignment="Center"
-                                Command="{Binding PauseSendCommand}"
+                                Command="{Binding Sender.PauseSendCommand}"
                                 Content="{loc:Tr '暂停'}"
-                                IsEnabled="{Binding !IsSendPaused}"
+                                IsEnabled="{Binding !Sender.IsSendPaused}"
                                 ToolTip.Tip="{loc:Tr '当前文件传完后暂停'}" />
                             <Button
                                 Grid.Column="2"
                                 HorizontalContentAlignment="Center"
-                                Command="{Binding ResumeSendCommand}"
+                                Command="{Binding Sender.ResumeSendCommand}"
                                 Content="{loc:Tr '继续'}"
-                                IsEnabled="{Binding IsSendPaused}" />
+                                IsEnabled="{Binding Sender.IsSendPaused}" />
                             <Button
                                 Grid.Column="4"
                                 HorizontalContentAlignment="Center"
-                                Command="{Binding CancelSendCommand}"
+                                Command="{Binding Sender.CancelSendCommand}"
                                 Content="{loc:Tr '取消'}" />
                         </Grid>
                         <TextBlock
@@ -244,17 +244,17 @@
                         Margin="0,6,0,0"
                         Padding="8"
                         Classes="card"
-                        IsVisible="{Binding HasQueue}">
+                        IsVisible="{Binding Sender.HasQueue}">
                         <Grid RowDefinitions="Auto,Auto">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Classes="h1" Text="{loc:Tr '待发送队列'}" />
                                 <TextBlock
                                     Grid.Column="1"
                                     Classes="muted"
-                                    Text="{Binding QueueCountText}" />
+                                    Text="{Binding Sender.QueueCountText}" />
                             </Grid>
                             <ScrollViewer Grid.Row="1" MaxHeight="120" Margin="0,4,0,0">
-                                <ItemsControl ItemsSource="{Binding SendQueue}">
+                                <ItemsControl ItemsSource="{Binding Sender.Items}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:SendQueueItemViewModel">
                                             <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,1">
@@ -272,21 +272,21 @@
                                                 <Button
                                                     Grid.Column="1"
                                                     Classes="icon"
-                                                    Command="{Binding $parent[UserControl].DataContext.MoveQueueUpCommand}"
+                                                    Command="{Binding $parent[UserControl].DataContext.Sender.MoveQueueUpCommand}"
                                                     CommandParameter="{Binding}"
                                                     Content="↑"
                                                     ToolTip.Tip="{loc:Tr '上移'}" />
                                                 <Button
                                                     Grid.Column="2"
                                                     Classes="icon"
-                                                    Command="{Binding $parent[UserControl].DataContext.MoveQueueDownCommand}"
+                                                    Command="{Binding $parent[UserControl].DataContext.Sender.MoveQueueDownCommand}"
                                                     CommandParameter="{Binding}"
                                                     Content="↓"
                                                     ToolTip.Tip="{loc:Tr '下移'}" />
                                                 <Button
                                                     Grid.Column="3"
                                                     Classes="danger"
-                                                    Command="{Binding $parent[UserControl].DataContext.RemoveQueueItemCommand}"
+                                                    Command="{Binding $parent[UserControl].DataContext.Sender.RemoveQueueItemCommand}"
                                                     CommandParameter="{Binding}"
                                                     Content="✕"
                                                     ToolTip.Tip="{loc:Tr '从队列移除'}" />
@@ -303,7 +303,7 @@
                         Margin="0,6,0,0"
                         HorizontalScrollBarVisibility="Disabled"
                         VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding TransferTasks}">
+                        <ItemsControl ItemsSource="{Binding TransferList.TransferTasks}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Spacing="4" />
@@ -330,7 +330,7 @@
                                                     Grid.Column="2"
                                                     VerticalAlignment="Center"
                                                     Classes="danger"
-                                                    Command="{Binding $parent[UserControl].DataContext.RemoveTransferCommand}"
+                                                    Command="{Binding $parent[UserControl].DataContext.TransferList.RemoveTransferCommand}"
                                                     CommandParameter="{Binding}"
                                                     Content="✕"
                                                     ToolTip.Tip="{loc:Tr '移除任务'}" />
@@ -407,7 +407,7 @@
                                                         MinWidth="56"
                                                         Margin="8,0,0,0"
                                                         VerticalAlignment="Top"
-                                                        Command="{Binding $parent[UserControl].DataContext.CopyMessageCommand}"
+                                                        Command="{Binding $parent[UserControl].DataContext.TransferList.CopyMessageCommand}"
                                                         CommandParameter="{Binding}"
                                                         Content="{loc:Tr '复制'}" />
                                                 </Grid>
@@ -423,7 +423,7 @@
                                                 <Button
                                                     MinWidth="64"
                                                     Classes="accent"
-                                                    Command="{Binding $parent[UserControl].DataContext.RetryTransferCommand}"
+                                                    Command="{Binding $parent[UserControl].DataContext.TransferList.RetryTransferCommand}"
                                                     CommandParameter="{Binding}"
                                                     Content="{loc:Tr '重试'}" />
                                             </StackPanel>
@@ -438,12 +438,12 @@
                                                 <Button
                                                     MinWidth="64"
                                                     Classes="accent"
-                                                    Command="{Binding $parent[UserControl].DataContext.AcceptTransferCommand}"
+                                                    Command="{Binding $parent[UserControl].DataContext.TransferList.AcceptTransferCommand}"
                                                     CommandParameter="{Binding}"
                                                     Content="{loc:Tr '接受'}" />
                                                 <Button
                                                     MinWidth="64"
-                                                    Command="{Binding $parent[UserControl].DataContext.RejectTransferCommand}"
+                                                    Command="{Binding $parent[UserControl].DataContext.TransferList.RejectTransferCommand}"
                                                     CommandParameter="{Binding}"
                                                     Content="{loc:Tr '拒绝'}" />
                                             </StackPanel>
@@ -459,7 +459,7 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Classes="muted"
-                        IsVisible="{Binding !HasTransferTasks}"
+                        IsVisible="{Binding !TransferList.HasTransferTasks}"
                         Text="{loc:Tr '暂无传输任务：选择左侧设备后点击「发送文件」'}" />
                 </Grid>
             </Border>
@@ -480,9 +480,9 @@
                     Width="160"
                     Height="10"
                     VerticalAlignment="Center"
-                    IsVisible="{Binding IsSubnetScanning}"
+                    IsVisible="{Binding DeviceList.IsSubnetScanning}"
                     Maximum="100"
-                    Value="{Binding SubnetScanProgress}" />
+                    Value="{Binding DeviceList.SubnetScanProgress}" />
             </Grid>
         </Border>
     </Grid>

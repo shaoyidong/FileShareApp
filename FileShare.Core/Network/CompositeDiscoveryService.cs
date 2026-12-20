@@ -382,18 +382,25 @@ namespace FileShare.Core.Network
 
         private async Task CleanupExpiredDevicesLoopAsync(CancellationToken cancellationToken)
         {
-            while (!cancellationToken.IsCancellationRequested && !_disposedValue)
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            try
             {
-                try
+                while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    CleanupExpiredDevices();
-                    await Task.Delay(5000, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        CleanupExpiredDevices();
+                    }
+                    catch (Exception ex)
+                    {
+                        // 事件订阅者（界面）抛出的异常不能终止清理循环
+                        _logger.LogWarning(ex, "清理过期设备失败");
+                    }
                 }
-                catch (OperationCanceledException) { break; }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "清理过期设备失败");
-                }
+            }
+            catch (OperationCanceledException)
+            {
+                // 正常停止
             }
         }
 

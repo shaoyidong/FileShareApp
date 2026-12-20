@@ -214,7 +214,7 @@ public sealed class AboutContentService : IAboutContentService
 
             Apply(WithDefaults(parsed));
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or UriFormatException or NotSupportedException)
         {
             // 断网 / DNS 失败 / 超时 / 磁盘不可写：静默沿用旧内容
         }
@@ -250,7 +250,7 @@ public sealed class AboutContentService : IAboutContentService
                 SourceUrl = ReadString(root, "sourceUrl", 512)
             };
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
             return new AboutContent();
         }
@@ -325,7 +325,7 @@ public sealed class AboutContentService : IAboutContentService
                 AtomicWrite(path, Encoding.UTF8.GetBytes(BuiltInJson));
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // 目录只读时仍可用内置默认内容
         }
@@ -349,7 +349,7 @@ public sealed class AboutContentService : IAboutContentService
             var content = Parse(File.ReadAllText(path));
             return WithDefaults(content);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
         {
             return BuiltinDefaults;
         }
@@ -415,7 +415,7 @@ public sealed class AboutContentService : IAboutContentService
                     root.TryGetProperty("enabled", out _) ||
                     root.TryGetProperty("headline", out _));
         }
-        catch
+        catch (JsonException)
         {
             return false;
         }
@@ -431,7 +431,7 @@ public sealed class AboutContentService : IAboutContentService
                 new Uri("avares://FileShare.Desktop/Assets/wechat-qr.png"));
             return new Bitmap(stream);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
             return null;
         }
@@ -490,7 +490,7 @@ public sealed class AboutContentService : IAboutContentService
             using var stream = File.OpenRead(path);
             return new Bitmap(stream);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
             return null;
         }
@@ -515,7 +515,7 @@ public sealed class AboutContentService : IAboutContentService
 
             AtomicWrite(cachePath, bytes);
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or UnauthorizedAccessException or UriFormatException or InvalidOperationException)
         {
             // 图片下载失败时沿用旧缓存 / 内置二维码
         }

@@ -57,4 +57,9 @@
     <ProjectReference Include="..\FileShare.Crypto\FileShare.Crypto.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 测试需要直接验证 accept 错误分类等内部协作细节 -->
+    <InternalsVisibleTo Include="LocalSend.Core.Tests" />
+  </ItemGroup>
+
 </Project>

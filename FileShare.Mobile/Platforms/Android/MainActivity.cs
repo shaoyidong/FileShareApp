@@ -37,7 +37,9 @@ public class MainActivity : MauiAppCompatActivity
 
     protected override void OnResume()
     {
-        base.OnResume();       
+        base.OnResume();
+        // 从「所有文件访问权限」设置页返回时补齐等待信号（部分 ROM 只触发 Resume）
+        AllFilesAccessRequest.HandleHostResume();
         // 应用恢复时确保服务运行
         //if (_fileTransferService != null)
         //{
@@ -89,6 +91,10 @@ public class MainActivity : MauiAppCompatActivity
         if (requestCode == SafFolderPicker.RequestCode)
         {
             SafFolderPicker.HandleResult(resultCode, data);
+        }
+        else if (requestCode == AllFilesAccessRequest.RequestCode)
+        {
+            AllFilesAccessRequest.HandleResult();
         }
     }
 

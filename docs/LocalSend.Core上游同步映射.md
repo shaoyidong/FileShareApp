@@ -38,7 +38,8 @@
 
 | 本地文件 | 上游 | 说明 |
 |---|---|---|
-| `Http/Server/LocalSendServer.cs` | `http/server/mod.rs` | HTTP 监听、mTLS、路由分发（已移除未用端点，见第 2 节） |
+| `Http/Server/LocalSendServer.cs`、`Http/Server/HttpBodyStreams.cs` | `http/server/mod.rs`、`http/server/common/client_cert_verifier.rs`、`crypto/cert.rs`、hyper body 解码 | HTTP 监听、mTLS 客户端证书校验（自签名证书结构/有效期/自签校验，结果填入 `RequestClientInfo.Cert` 供指纹比对与 v3 标识使用）、流式请求体（Content-Length/chunked 按需解码，不整包缓冲）、请求头 64KB 上限、accept 退避与失败上限（已移除未用端点，见第 2 节） |
+| `Http/Server/ConnectionLimiter.cs` | `http/server/connection_limit.rs` | 连接并发限额：全局 64 / 单 IP 8、IPv4 映射归并、回环只计总数（补齐此前遗漏的上游模块） |
 | `Http/Server/AppState.cs` | `http/server/mod.rs` | 应用状态聚合（已移除 Web/Internal 状态） |
 | `Http/Server/ServerConfigV2.cs` | `http/server/mod.rs` | v2 配置、TLS 配置 |
 | `Http/Server/V2/V2Routes.cs`、`V2State.cs`、`SessionStateV2.cs`、`ServerEventV2.cs`、`IHttpResponse.cs` | `http/server/v2.rs`、`http/server/common/session.rs` | v2 端点与会话状态机 |

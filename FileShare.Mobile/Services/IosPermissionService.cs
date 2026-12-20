@@ -45,6 +45,12 @@ public class IosPermissionService : IPermissionService
         }
     }
     
+    public bool SupportsAllFilesAccess => false;
+
+    public bool IsAllFilesAccessGranted => false;
+
+    public Task<bool> RequestAllFilesAccessAsync() => Task.FromResult(false);
+
     public Task<bool> RequestQueryAllPackagesPermissionAsync()
     {
         // iOS 没有直接对应的 QUERY_ALL_PACKAGES 权限

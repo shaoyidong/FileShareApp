@@ -40,7 +40,7 @@ public sealed partial class LocalSendInteropHost
                 fileSize = info.Length;
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // 大小只用于展示
         }

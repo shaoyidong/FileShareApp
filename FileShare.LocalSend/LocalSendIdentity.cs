@@ -1,4 +1,5 @@
 using FileShare.Crypto;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace FileShare.LocalSend;
@@ -49,9 +50,9 @@ public sealed class LocalSendIdentity
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or FormatException or CryptographicException or ArgumentException)
         {
-            // 读不出来就重建
+            // 文件损坏/不可读（JSON 非法、密钥格式错误等）就重建
         }
 
         // 统一走 FileShare.Crypto 的 BouncyCastle 证书生成（AOT 安全，指纹算法与官方一致）
@@ -70,7 +71,7 @@ public sealed class LocalSendIdentity
                 new IdentityModel { CertPem = certPem, PrivateKeyPem = keyPem, Fingerprint = fingerprint },
                 LocalSendIdentityJsonContext.Default.IdentityModel));
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // 持久化失败不影响本次运行（只是重启后指纹会变）
         }
