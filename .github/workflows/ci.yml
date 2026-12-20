@@ -46,6 +46,7 @@ jobs:
             'FileShare.Crypto\FileShare.Crypto.csproj',
             'LocalSend.Core\LocalSend.Core.csproj',
             'FileShare.LocalSend\FileShare.LocalSend.csproj',
+            'FileShare.Cli\FileShare.Cli.csproj',
             'FileShare.Desktop\FileShare.Desktop.csproj'
           )
           $failed = @()
@@ -69,6 +70,7 @@ jobs:
             'FileShare.Crypto\FileShare.Crypto.csproj',
             'LocalSend.Core\LocalSend.Core.csproj',
             'FileShare.LocalSend\FileShare.LocalSend.csproj',
+            'FileShare.Cli\FileShare.Cli.csproj',
             'FileShare.Desktop\FileShare.Desktop.csproj'
           )
           $failed = @()
@@ -104,6 +106,9 @@ jobs:
 
       - name: 单元测试
         run: dotnet test FileShareApp.CI.slnf -c Release --no-restore --logger "trx;LogFileName=test-results.trx"
+
+      - name: CLI 自检（smoke）
+        run: dotnet FileShare.Cli\bin\Release\net10.0\fileshare.dll smoke --json
 
       - name: 上传测试结果
         if: always()
@@ -186,6 +191,26 @@ jobs:
           if (($logs | Out-String) -match '\[(ERR|FTL)\]') {
             throw "Desktop AOT 启动日志出现错误"
           }
+
+      - name: 发布 CLI（NativeAOT / win-x64）
+        run: >
+          dotnet publish FileShare.Cli\FileShare.Cli.csproj
+          -c Release -f net10.0 -r win-x64 --self-contained true
+          -p:PublishAot=true -p:PublishTrimmed=true -p:TrimMode=full
+          -p:DebugType=None -p:DebugSymbols=false
+          -o "$env:RUNNER_TEMP\fs-cli-aot"
+
+      - name: CLI AOT 冒烟（fileshare smoke --json）
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP "fs-cli-aot\fileshare.exe"
+          $out = & $exe smoke --json
+          $exit = $LASTEXITCODE
+          $out | ForEach-Object { Write-Host $_ }
+          if ($exit -ne 0) { throw "CLI AOT smoke 失败，退出码 $exit" }
+          $result = ($out | Out-String) | ConvertFrom-Json
+          if (-not $result.ok) { throw "CLI AOT smoke 返回 ok=false" }
+          if ($result.failed -ne 0) { throw "CLI AOT smoke 存在失败步骤" }
 
       - name: 发布 LocalSend.Example（NativeAOT / win-x64）
         run: >

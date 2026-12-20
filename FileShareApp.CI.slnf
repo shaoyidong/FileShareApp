@@ -7,6 +7,7 @@
       "FileShare.Crypto\\FileShare.Crypto.csproj",
       "LocalSend.Core\\LocalSend.Core.csproj",
       "FileShare.LocalSend\\FileShare.LocalSend.csproj",
+      "FileShare.Cli\\FileShare.Cli.csproj",
       "FileShare.Desktop\\FileShare.Desktop.csproj",
       "LocalSend.Example\\LocalSend.Example.csproj",
       "FileShare.Core.Tests\\FileShare.Core.Tests.csproj",
