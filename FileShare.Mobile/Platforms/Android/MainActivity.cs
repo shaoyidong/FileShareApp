@@ -12,6 +12,22 @@ namespace FileShare.Mobile;
 #pragma warning restore IDE0130 // 命名空间与文件夹结构不匹配
 
 [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
+// 分享到 FileShare（ACTION_SEND / SEND_MULTIPLE）：分享面板直接出现 FileShare
+[IntentFilter(
+    new[] { Intent.ActionSend, Intent.ActionSendMultiple },
+    Categories = new[] { Intent.CategoryDefault },
+    DataMimeType = "*/*")]
+// 打开方式（ACTION_VIEW）：文件管理器「打开方式」选择 FileShare，把文件作为待发送内容
+[IntentFilter(
+    new[] { Intent.ActionView },
+    Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
+    DataMimeType = "*/*",
+    DataScheme = "content")]
+[IntentFilter(
+    new[] { Intent.ActionView },
+    Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
+    DataMimeType = "*/*",
+    DataScheme = "file")]
 public class MainActivity : MauiAppCompatActivity
 {
     private IFileTransferForegroundService? _fileTransferService;
@@ -33,6 +49,22 @@ public class MainActivity : MauiAppCompatActivity
 
         // 初始化文件传输服务
         InitializeFileTransferService();
+
+        // 冷启动来源若是系统「分享 / 打开方式」，把传入内容放入待发送队列
+        ExternalShareIntentHandler.Handle(Intent);
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+
+        // 应用已在运行时通过分享 / 打开方式再次进入（SingleTop），复用当前页面并更新待发送内容
+        if (intent is not null)
+        {
+            Intent = intent;
+        }
+
+        ExternalShareIntentHandler.Handle(intent);
     }
 
     protected override void OnResume()

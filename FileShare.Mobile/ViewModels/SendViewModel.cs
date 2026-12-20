@@ -14,6 +14,8 @@ using FileShare.Mobile.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.Storage;
 
+using DeviceInfo = FileShare.Core.Models.DeviceInfo;
+
 namespace FileShare.Mobile.ViewModels;
 
 /// <summary>
@@ -253,6 +255,86 @@ public class SendViewModel : ObservableObject
             _shell.StatusMessage = L.F("发送文件夹失败: {0}", ex.Message);
             await _alertService.DisplayToastAsync(ex.Message).ConfigureAwait(false);
             _logger.LogError(ex, "发送文件夹失败");
+        }
+        finally
+        {
+            _transferList.StopForegroundServiceIfNoTasksRunning();
+        }
+    }
+
+    /// <summary>
+    /// 发送系统「分享 / 打开方式」传入的待发送内容（先文件后设备流程）：
+    /// 文件走与普通发送一致的路径（LocalSend 对端走 HTTP，自有设备走 TCP），纯文本走文本消息。
+    /// </summary>
+    internal async Task SendExternalShareAsync(DeviceInfo device, PendingShare pending)
+    {
+        try
+        {
+            await _foregroundService.StartServiceAsync().ConfigureAwait(false);
+
+            if (pending.HasFiles)
+            {
+                var existingFiles = pending.Files.Where(file => File.Exists(file.Path)).ToList();
+                var paths = existingFiles.Select(file => file.Path).ToList();
+                if (paths.Count == 0)
+                {
+                    await _alertService.DisplayToastAsync(L.Get("文件已不可用")).ConfigureAwait(false);
+                    return;
+                }
+
+                _shell.RunOnUiThread(() => _shell.StatusMessage = paths.Count == 1
+                    ? L.F("正在发送文件: {0}", existingFiles[0].DisplayName)
+                    : L.F("正在发送 {0} 个文件...", paths.Count));
+
+                var localSendPeer = _deviceList.GetLocalSendPeer(device);
+                if (localSendPeer is not null)
+                {
+                    await SendFilesToLocalSendPeerAsync(localSendPeer, paths).ConfigureAwait(false);
+                    return;
+                }
+
+                if (paths.Count == 1)
+                {
+                    await _serviceManager.SendFileAsync(paths[0], device).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _serviceManager.SendFilesAsync(paths, device).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            var text = pending.Text;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            _shell.RunOnUiThread(() => _shell.StatusMessage = L.F("正在发送文本（{0} 字符）...", text.Length));
+
+            var peer = _deviceList.GetLocalSendPeer(device);
+            if (peer is not null)
+            {
+                var lsResult = await _localSendHost!
+                    .SendMessageAsync(peer, text)
+                    .ConfigureAwait(false);
+                _shell.RunOnUiThread(() => _shell.StatusMessage = lsResult.Success
+                    ? L.Get("文本已发送")
+                    : L.Get("文本发送失败"));
+                return;
+            }
+
+            var success = await _serviceManager.SendTextMessageAsync(text, device).ConfigureAwait(false);
+            _shell.RunOnUiThread(() => _shell.StatusMessage = success
+                ? L.Get("文本已发送")
+                : L.Get("文本发送失败"));
+        }
+        catch (Exception ex)
+        {
+            _shell.RunOnUiThread(() => _shell.StatusMessage = L.F("发送失败: {0}", ex.Message));
+            await _alertService.DisplayToastAsync(ex.Message).ConfigureAwait(false);
+            _logger.LogError(ex, "发送外部分享内容失败");
         }
         finally
         {

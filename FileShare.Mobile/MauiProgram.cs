@@ -186,6 +186,7 @@ public static class MauiProgram
                 serviceProvider.GetRequiredService<ILoggerFactory>(),
                 serviceProvider.GetRequiredService<FileShare.LocalSend.ILocalSendUiBridge>()));
 
+        builder.Services.AddSingleton<ExternalShareCoordinator>();
         builder.Services.AddSingleton<MainPageViewModel>();
         builder.Services.AddSingleton<HistoryViewModel>();
         builder.Services.AddSingleton<SettingsViewModel>();

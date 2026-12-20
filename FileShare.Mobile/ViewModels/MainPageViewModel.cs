@@ -36,6 +36,8 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
     private readonly ILogger<MainPageViewModel> _logger;
     private readonly FileShare.LocalSend.ILocalSendInteropHost? _localSendHost;
     private readonly IPermissionService? _permissionService;
+    private readonly ExternalShareCoordinator? _shareCoordinator;
+    private PendingShare? _pendingShare;
 
     private const string StorageAccessPromptKey = "storage_access_prompted_v1";
     private bool _storageAccessPrompted;
@@ -78,7 +80,8 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         , IAppManagementService appManagementService
         , ILoggerFactory loggerFactory
         , FileShare.LocalSend.ILocalSendInteropHost? localSendHost = null
-        , IPermissionService? permissionService = null)
+        , IPermissionService? permissionService = null
+        , ExternalShareCoordinator? shareCoordinator = null)
     {
         _uiContext = SynchronizationContext.Current ?? new SynchronizationContext();
         _serviceManager = fileShareServiceManager;
@@ -88,6 +91,14 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         _logger = loggerFactory.CreateLogger<MainPageViewModel>();
         _localSendHost = localSendHost;
         _permissionService = permissionService;
+        _shareCoordinator = shareCoordinator;
+
+        // 系统「分享 / 打开方式」传入的内容：显示待发送卡片，点设备卡片直接发送
+        if (_shareCoordinator is not null)
+        {
+            _shareCoordinator.Changed += OnPendingShareChanged;
+        }
+        RefreshPendingShare();
 
         // 保存本地设备信息
         var localDevice = _serviceManager.GetLocalDeviceInfo();
@@ -148,6 +159,15 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         }
 
         DeviceList.SelectedDevice = device;
+
+        // 先文件后设备：系统分享 / 打开方式已带入选定内容时，点设备直接发送，不再弹出内容类型菜单
+        var pendingShare = _shareCoordinator?.Take();
+        if (pendingShare is not null)
+        {
+            await SendPendingShareAsync(device, pendingShare);
+            return;
+        }
+
         StatusMessage = L.F("已选择: {0}", device.DeviceName);
 
         var sendFiles = L.Get("发送文件");
@@ -266,6 +286,68 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
         {
             // 偏好存储不可用时仅本次会话不重复提示
+        }
+    }
+
+    /// <summary>是否存在系统分享 / 打开方式传入的待发送内容（首页显示待发送卡片）。</summary>
+    public bool HasPendingShare => _pendingShare is not null;
+
+    /// <summary>待发送卡片标题（文件数量 / 文本）。</summary>
+    public string PendingShareHeader => _pendingShare switch
+    {
+        null => string.Empty,
+        { HasFiles: true } share => L.F("待发送 {0} 个文件", share.Files.Count),
+        _ => L.Get("待发送文本")
+    };
+
+    /// <summary>待发送卡片摘要（文件名列表 / 文本预览）。</summary>
+    public string PendingShareSummary
+    {
+        get
+        {
+            var share = _pendingShare;
+            if (share is null)
+            {
+                return string.Empty;
+            }
+
+            if (share.HasFiles)
+            {
+                var names = share.Files.Select(file => file.DisplayName).ToList();
+                var shown = string.Join(L.Get("、"), names.Take(3));
+                return names.Count > 3 ? shown + L.F(" 等共 {0} 个文件", names.Count) : shown;
+            }
+
+            var text = (share.Text ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ').Trim();
+            return text.Length > 80 ? text[..80] + "…" : text;
+        }
+    }
+
+    /// <summary>取消当前待发送内容（清理缓存并隐藏卡片）。</summary>
+    [RelayCommand]
+    private void CancelPendingShare() => _shareCoordinator?.Clear();
+
+    private void OnPendingShareChanged() => RunOnUiThread(RefreshPendingShare);
+
+    private void RefreshPendingShare()
+    {
+        _pendingShare = _shareCoordinator?.Current;
+        OnPropertyChanged(nameof(HasPendingShare));
+        OnPropertyChanged(nameof(PendingShareHeader));
+        OnPropertyChanged(nameof(PendingShareSummary));
+    }
+
+    private async Task SendPendingShareAsync(DeviceInfo device, PendingShare pending)
+    {
+        StatusMessage = L.F("正在发送到 {0}...", device.DeviceName);
+        try
+        {
+            await Sender.SendExternalShareAsync(device, pending).ConfigureAwait(false);
+        }
+        finally
+        {
+            ExternalShareCoordinator.DeleteCache(pending);
+            RunOnUiThread(RefreshPendingShare);
         }
     }
 

@@ -126,6 +126,46 @@
                         </Grid>
                     </Border>
 
+                    <!--  待发送（系统分享 / 打开方式传入的内容）：点击下方设备直接发送  -->
+                    <Border
+                        Padding="16"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}"
+                        IsVisible="{Binding HasPendingShare}"
+                        Stroke="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                        StrokeShape="RoundRectangle 18"
+                        StrokeThickness="1">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <VerticalStackLayout Spacing="3">
+                                <Label
+                                    FontAttributes="Bold"
+                                    FontSize="15"
+                                    Text="{Binding PendingShareHeader}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                                <Label
+                                    FontSize="12"
+                                    LineBreakMode="TailTruncation"
+                                    MaxLines="2"
+                                    Text="{Binding PendingShareSummary}"
+                                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                                <Label
+                                    FontSize="12"
+                                    Text="{loc:Tr 点击下方设备即可发送}"
+                                    TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                            </VerticalStackLayout>
+                            <Button
+                                Grid.Column="1"
+                                Padding="14,0"
+                                BackgroundColor="Transparent"
+                                Command="{Binding CancelPendingShareCommand}"
+                                CornerRadius="16"
+                                FontSize="13"
+                                HeightRequest="34"
+                                Text="{loc:Tr 取消}"
+                                TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                                VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+
                     <!--  附近设备标题  -->
                     <Grid ColumnDefinitions="*,Auto" Padding="2,4,2,0">
                         <Label

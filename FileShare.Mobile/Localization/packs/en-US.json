@@ -236,6 +236,14 @@
     "开启「所有文件访问权限」": "Enable \"All files access\"",
     "开启后，接收到的照片、视频和文件会直接保存到相册、下载等公共目录，方便在文件管理器中查看。\n\n未开启时，文件会保存到应用专属目录（应用卸载时会一并删除）。": "When enabled, received photos, videos and files are saved directly to public folders like Pictures and Downloads, so they are easy to find in file managers.\n\nWhen disabled, files are saved to the app-specific folder (deleted when the app is uninstalled).",
     "可随时在「设置 - 存储权限」中开启": "You can enable it anytime in Settings - Storage permission",
-    "尚未开启，接收的文件将保存到应用专属目录": "Not enabled. Received files will be saved to the app-specific folder"
+    "尚未开启，接收的文件将保存到应用专属目录": "Not enabled. Received files will be saved to the app-specific folder",
+    "待发送 {0} 个文件": "{0} file(s) to send",
+    "待发送文本": "Text to send",
+    "等共 {0} 个文件": " ({0} files in total)",
+    "点击下方设备即可发送": "Tap a device below to send",
+    "、": "、",
+    "文件已不可用": "File is no longer available",
+    "正在发送到 {0}...": "Sending to {0}...",
+    "发送失败: {0}": "Send failed: {0}"
   }
 }

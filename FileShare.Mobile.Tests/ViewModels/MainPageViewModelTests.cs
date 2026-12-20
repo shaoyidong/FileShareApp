@@ -8,6 +8,7 @@ using FileShare.Mobile.Services;
 using Microsoft.Maui.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -23,6 +24,7 @@ namespace FileShare.Mobile.Tests.ViewModels
         private readonly Mock<IAppManagementService> _mockAppManagementService;
         private readonly Mock<IAppSettingsService> _mockSettingsService;
         private readonly Mock<IPermissionService> _mockPermissionService;
+        private readonly ExternalShareCoordinator _shareCoordinator;
         private readonly MainPageViewModel _viewModel;
 
         public MainPageViewModelTests()
@@ -40,6 +42,7 @@ namespace FileShare.Mobile.Tests.ViewModels
             _mockSettingsService = new Mock<IAppSettingsService>();
             _mockSettingsService.SetupGet(s => s.Current).Returns(new AppSettings());
             _mockPermissionService = new Mock<IPermissionService>();
+            _shareCoordinator = new ExternalShareCoordinator();
 
             _mockServiceManager.Setup(m => m.GetLocalDeviceInfo())
                 .Returns(new Core.Models.DeviceInfo
@@ -67,7 +70,8 @@ namespace FileShare.Mobile.Tests.ViewModels
                 _mockSettingsService.Object,
                 _mockAppManagementService.Object,
                 NullLoggerFactory.Instance,
-                permissionService: _mockPermissionService.Object);
+                permissionService: _mockPermissionService.Object,
+                shareCoordinator: _shareCoordinator);
         }
 
         public void Dispose()
@@ -417,6 +421,89 @@ namespace FileShare.Mobile.Tests.ViewModels
                 a => a.DisplayAlertAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
                 Times.Never);
             _mockPermissionService.Verify(p => p.RequestAllFilesAccessAsync(), Times.Never);
+        }
+
+        [Fact]
+        public async Task PendingShare_TappingDevice_SendsFileDirectly_AndClearsBanner()
+        {
+            var tempFile = Path.Combine(Path.GetTempPath(), $"fs-share-{Guid.NewGuid():N}.txt");
+            await File.WriteAllTextAsync(tempFile, "hello", TestContext.Current.CancellationToken);
+            try
+            {
+                var device = new Core.Models.DeviceInfo
+                {
+                    DeviceId = "remote-device-1",
+                    DeviceName = "Remote Device",
+                    DeviceType = Core.Models.DeviceType.Mobile,
+                    Port = 5237,
+                    IpAddress = "192.168.1.100"
+                };
+                var sent = false;
+                _mockServiceManager.Setup(m => m.SendFileAsync(tempFile, device))
+                    .Callback(() => sent = true)
+                    .ReturnsAsync(true);
+
+                _shareCoordinator.Set(new PendingShare
+                {
+                    Files = new[] { new PendingShareFile(tempFile, "photo.txt", 5) }
+                });
+
+                Assert.True(_viewModel.HasPendingShare);
+                Assert.Equal("待发送 1 个文件", _viewModel.PendingShareHeader);
+                Assert.Equal("photo.txt", _viewModel.PendingShareSummary);
+
+                await _viewModel.ShowDeviceActionsAsync(device);
+
+                Assert.True(sent);
+                Assert.False(_viewModel.HasPendingShare);
+                _mockServiceManager.Verify(m => m.SendFileAsync(tempFile, device), Times.Once);
+                _mockAlertService.Verify(
+                    a => a.DisplayActionSheetAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string[]>()),
+                    Times.Never);
+            }
+            finally
+            {
+                File.Delete(tempFile);
+            }
+        }
+
+        [Fact]
+        public async Task PendingShare_Text_TappingDevice_SendsTextMessage()
+        {
+            var device = new Core.Models.DeviceInfo
+            {
+                DeviceId = "remote-device-1",
+                DeviceName = "Remote Device",
+                DeviceType = Core.Models.DeviceType.Mobile,
+                Port = 5237,
+                IpAddress = "192.168.1.100"
+            };
+            _mockServiceManager.Setup(m => m.SendTextMessageAsync("hello", device)).ReturnsAsync(true);
+
+            _shareCoordinator.Set(new PendingShare { Text = "hello" });
+
+            Assert.True(_viewModel.HasPendingShare);
+            Assert.Equal("待发送文本", _viewModel.PendingShareHeader);
+
+            await _viewModel.ShowDeviceActionsAsync(device);
+
+            Assert.False(_viewModel.HasPendingShare);
+            _mockServiceManager.Verify(m => m.SendTextMessageAsync("hello", device), Times.Once);
+        }
+
+        [Fact]
+        public void CancelPendingShare_ClearsPendingAndBanner()
+        {
+            _shareCoordinator.Set(new PendingShare { Text = "hello" });
+            Assert.True(_viewModel.HasPendingShare);
+
+            _viewModel.CancelPendingShareCommand.Execute(null);
+
+            Assert.False(_viewModel.HasPendingShare);
+            Assert.Null(_shareCoordinator.Current);
+            _mockServiceManager.Verify(
+                m => m.SendTextMessageAsync(It.IsAny<string>(), It.IsAny<Core.Models.DeviceInfo>()),
+                Times.Never);
         }
 
         private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
