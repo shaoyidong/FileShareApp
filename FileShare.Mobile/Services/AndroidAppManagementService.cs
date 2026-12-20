@@ -18,19 +18,20 @@ public class AndroidAppManagementService : IAppManagementService
 {
     private readonly Context? _context;
     private readonly PackageManager _packageManager;
-    
+
     public AndroidAppManagementService()
     {
         _context = Android.App.Application.Context;
         _packageManager = _context?.PackageManager!;
     }
-    
+
     public async Task<List<InstalledAppInfo>> GetInstalledAppsAsync()
     {
-        return await Task.Run(() => {
+        return await Task.Run(() =>
+        {
             var apps = new List<InstalledAppInfo>();
             var packages = _packageManager.GetInstalledPackages(PackageInfoFlags.MetaData);
-            
+
             foreach (var packageInfo in packages)
             {
                 try
@@ -38,7 +39,7 @@ public class AndroidAppManagementService : IAppManagementService
                     var appInfo = _packageManager.GetApplicationInfo(packageInfo?.PackageName!, 0);
                     var appName = _packageManager.GetApplicationLabel(appInfo)?.ToString() ?? packageInfo?.PackageName;
                     var isSystemApp = (appInfo.Flags & ApplicationInfoFlags.System) != 0;
-                    
+
                     // 获取APK文件大小
                     long apkSize = 0;
                     var apkPath = appInfo.SourceDir;
@@ -46,7 +47,7 @@ public class AndroidAppManagementService : IAppManagementService
                     {
                         apkSize = new FileInfo(apkPath).Length;
                     }
-                    
+
                     // 获取应用图标
                     ImageSource? imageSource = null;
                     try
@@ -62,8 +63,8 @@ public class AndroidAppManagementService : IAppManagementService
                         {
                             // 处理其他类型的 Drawable
                             var bitmap = Bitmap.CreateBitmap(
-                                Math.Min(drawable.IntrinsicWidth,64),
-                                Math.Min(drawable.IntrinsicHeight,64),
+                                Math.Min(drawable.IntrinsicWidth, 64),
+                                Math.Min(drawable.IntrinsicHeight, 64),
                                 Bitmap.Config.Argb8888!);
 
                             var canvas = new Canvas(bitmap);
@@ -73,8 +74,8 @@ public class AndroidAppManagementService : IAppManagementService
                             imageSource = ConvertBitmapToImageSource(bitmap);
                         }
                     }
-                    catch { }
-                    
+                    catch { /* 图标加载失败不阻塞列表：该项以默认图标展示 */ }
+
                     apps.Add(new InstalledAppInfo
                     {
                         PackageName = packageInfo?.PackageName!,
@@ -85,9 +86,9 @@ public class AndroidAppManagementService : IAppManagementService
                         Icon = imageSource
                     });
                 }
-                catch { }
+                catch { /* 单个应用读取失败（权限受限/包被卸载）时跳过，不影响其余应用 */ }
             }
-            
+
             // 按应用名称排序
             return apps.OrderBy(a => a.AppName).ToList();
         });
@@ -108,56 +109,52 @@ public class AndroidAppManagementService : IAppManagementService
         {
             bitmap.Recycle();
         }
-        
+
         // 在委托内部创建新的 MemoryStream
         return ImageSource.FromStream(() => new MemoryStream(imageData));
-
-        // 方法2：使用 PlatformImage（需要 Microsoft.Maui.Graphics）
-        // return bitmap.ToImageSource();
     }
 
     public async Task<string?> GetApkFilePathAsync(string packageName)
     {
-        return await Task.Run(() => {
+        return await Task.Run(() =>
+        {
             try
             {
                 var appInfo = _packageManager.GetApplicationInfo(packageName, 0);
                 return appInfo.SourceDir;
             }
-            catch
+            catch (PackageManager.NameNotFoundException)
+            {
+                return null;
+            }
+            catch (Java.Lang.SecurityException)
             {
                 return null;
             }
         });
     }
-    
+
     public async Task<bool> ExtractApkAsync(string packageName, string destinationPath)
     {
-        return await Task.Run(() => {
-            try
-            {
-                var apkPath = GetApkFilePathAsync(packageName).Result;
-                if (string.IsNullOrEmpty(apkPath) || !File.Exists(apkPath))
-                {
-                    return false;
-                }
-                
-                // 确保目标目录存在
-                //var destDir = Path.GetDirectoryName(destinationPath);
-                //if (!string.IsNullOrEmpty(destDir) && !Directory.Exists(destDir))
-                //{
-                //    Directory.CreateDirectory(destDir);
-                //}
-                
-                // 复制APK文件
-                File.Copy(apkPath, destinationPath, true);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        });
+        var apkPath = await GetApkFilePathAsync(packageName).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(apkPath) || !File.Exists(apkPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            await Task.Run(() => File.Copy(apkPath, destinationPath, true)).ConfigureAwait(false);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 }
 

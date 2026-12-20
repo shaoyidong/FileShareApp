@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Threading.Channels;
 using FileShare.Crypto;
+using LocalSend.Core;
 using LocalSend.Core.Crypto;
 using LocalSend.Core.Http.Dto;
 using LocalSend.Core.Model;
@@ -62,7 +63,7 @@ public sealed class LsHttpClientV3 : IDisposable
         var generatedNonceBase64 = Base64UrlUtil.Encode(generatedNonce);
 
         var requestBody = new NonceRequest { Nonce = generatedNonceBase64 };
-        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, "/nonce").ToString();
+        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, LocalSendProtocol.PathNonce).ToString();
 
         using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
@@ -98,7 +99,7 @@ public sealed class LsHttpClientV3 : IDisposable
         ProtocolType protocol, string ip, ushort port, RegisterDto payload,
         CancellationToken ct = default)
     {
-        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, "/register").ToString();
+        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, LocalSendProtocol.PathRegister).ToString();
         using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = HttpResponseExtensions.AsJsonContent(payload)
@@ -122,7 +123,7 @@ public sealed class LsHttpClientV3 : IDisposable
         string? publicKey, PrepareUploadRequestDto payload,
         CancellationToken ct = default)
     {
-        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, "/prepare-upload").ToString();
+        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, LocalSendProtocol.PathPrepareUpload).ToString();
         using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = HttpResponseExtensions.AsJsonContent(payload)
@@ -148,7 +149,7 @@ public sealed class LsHttpClientV3 : IDisposable
         string sessionId, string fileId, string token,
         FileContent content, Action<ulong> progress, CancellationToken cancel)
     {
-        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, "/upload",
+        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, LocalSendProtocol.PathUpload,
             new List<(string, string)>
             {
                 ("sessionId", sessionId),
@@ -183,7 +184,7 @@ public sealed class LsHttpClientV3 : IDisposable
         ProtocolType protocol, string ip, ushort port, string sessionId,
         CancellationToken ct = default)
     {
-        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, "/cancel",
+        var url = new TargetUrl(ApiVersion.V3, protocol.AsStr(), ip, port, LocalSendProtocol.PathCancel,
             new List<(string, string)> { ("sessionId", sessionId) }).ToString();
         using var res = await _client.PostAsync(url, content: null, ct).ConfigureAwait(false);
     }

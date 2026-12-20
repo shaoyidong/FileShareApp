@@ -1,8 +1,10 @@
 ﻿using Avalonia.Controls;
 using Avalonia.Input;
+using FileShare.Core.Common;
 using FileShare.Desktop.ViewModels;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace FileShare.Desktop;
 
@@ -25,34 +27,33 @@ public partial class MainView : UserControl
             : DragDropEffects.None;
     }
 
-    private async void OnDrop(object? sender, DragEventArgs e)
+    private void OnDrop(object? sender, DragEventArgs e)
     {
-        try
+        // 框架事件处理器必须返回 void：异步工作交给统一入口观察异常
+        SafeFireAndForget.Run(() => HandleDropAsync(e));
+    }
+
+    private async Task HandleDropAsync(DragEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
         {
-            if (DataContext is not MainViewModel viewModel)
-            {
-                return;
-            }
-
-            var items = e.DataTransfer?.TryGetFiles();
-            if (items is null)
-            {
-                return;
-            }
-
-            var paths = items
-                .Select(item => item.Path.LocalPath)
-                .Where(path => !string.IsNullOrEmpty(path))
-                .ToList();
-
-            if (paths.Count > 0)
-            {
-                await viewModel.HandleDroppedPathsAsync(paths);
-            }
+            return;
         }
-        catch (Exception)
+
+        var items = e.DataTransfer?.TryGetFiles();
+        if (items is null)
         {
-            // 拖拽失败不应该影响主流程
+            return;
+        }
+
+        var paths = items
+            .Select(item => item.Path.LocalPath)
+            .Where(path => !string.IsNullOrEmpty(path))
+            .ToList();
+
+        if (paths.Count > 0)
+        {
+            await viewModel.HandleDroppedPathsAsync(paths);
         }
     }
 }

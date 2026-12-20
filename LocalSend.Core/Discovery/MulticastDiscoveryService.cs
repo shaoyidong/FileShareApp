@@ -30,9 +30,9 @@ namespace LocalSend.Core.Discovery;
 /// </remarks>
 public sealed class MulticastDiscoveryService : IDisposable
 {
-    public const string DefaultMulticastGroup = "224.0.0.167";
-    public const int DefaultMulticastPort = 53317;
-    private const string ProtocolVersion = "2.1";
+    public const string DefaultMulticastGroup = LocalSendProtocol.MulticastGroup;
+    public const int DefaultMulticastPort = LocalSendProtocol.DefaultPort;
+    private const string ProtocolVersion = ProtocolVersionV2.Version;
 
     private readonly string _multicastGroup;
     private readonly int _multicastPort;

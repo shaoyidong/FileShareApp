@@ -15,13 +15,13 @@ namespace FileShare.Core.Services;
 /// </summary>
 public class FileShareServiceManager : IFileShareServiceManager
 {
-    private readonly CompositeDiscoveryService _discoveryService;
-    private readonly TcpFileTransferService _fileTransferService;
-    private readonly DeviceProbeService _probeService;
-    private readonly SubnetScanner _subnetScanner;
+    private readonly IDeviceDiscoveryCoordinator _discoveryService;
+    private readonly IFileTransferService _fileTransferService;
+    private readonly IDeviceProbeService _probeService;
+    private readonly ISubnetScanner _subnetScanner;
+    private readonly bool _ownsDiscoveryService;
+    private readonly bool _ownsFileTransferService;
     private readonly DeviceInfo _localDevice;
-    private readonly string? _networkWhitelist;
-    private readonly string? _networkBlacklist;
     private readonly IDatabaseService _databaseService;
     private readonly ILogger<FileShareServiceManager> _logger;
 
@@ -61,31 +61,26 @@ public class FileShareServiceManager : IFileShareServiceManager
     public event Action<string, string, string>? OnFingerprintMismatch;
 
     /// <summary>
-    /// 构造函数
+    /// 构造函数。协作者可通过 <paramref name="dependencies"/> 注入（测试替身 / 自定义实现）；
+    /// 未注入的协作者由管理器创建并持有生命周期。
     /// </summary>
-    /// <param name="directoryService">平台目录服务</param>
-    /// <param name="databaseService">数据库服务</param>
-    /// <param name="deviceName">本地设备名称</param>
-    /// <param name="deviceType">设备类型</param>
-    /// <param name="transferPort">文件传输端口</param>
-    /// <param name="discoveryOptions">自动发现配置</param>
-    /// <param name="tlsEnabled">是否启用 TLS 加密传输</param>
-    /// <param name="loggerFactory">日志工厂（可选，不传则使用 NullLogger）</param>
-    /// <param name="conflictPolicy">接收同名文件时的处理策略</param>
+    /// <param name="options">创建参数（设备名、端口、TLS、冲突策略等）。</param>
+    /// <param name="directoryService">平台目录服务。</param>
+    /// <param name="databaseService">数据库服务。</param>
+    /// <param name="loggerFactory">日志工厂（可选，不传则使用 NullLogger）。</param>
+    /// <param name="dependencies">可选协作者集合；为 null 时全部使用默认实现。</param>
     public FileShareServiceManager(
+        FileShareServiceManagerOptions options,
         IPlatformDirectoryService directoryService,
         IDatabaseService databaseService,
-        string deviceName, DeviceType deviceType, int transferPort = AppSettings.DefaultTransferPort,
-        DiscoveryOptions? discoveryOptions = null,
-        bool tlsEnabled = false,
         ILoggerFactory? loggerFactory = null,
-        FileNameConflictPolicy conflictPolicy = FileNameConflictPolicy.Rename,
-        int uploadLimitKBps = 0
-        )
+        FileShareServiceDependencies? dependencies = null)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(directoryService);
+        ArgumentNullException.ThrowIfNull(databaseService);
+
         _databaseService = databaseService;
-        _networkWhitelist = discoveryOptions?.NetworkWhitelist;
-        _networkBlacklist = discoveryOptions?.NetworkBlacklist;
         _logger = loggerFactory?.CreateLogger<FileShareServiceManager>() ?? NullLogger<FileShareServiceManager>.Instance;
 
         // 生成设备ID
@@ -95,27 +90,34 @@ public class FileShareServiceManager : IFileShareServiceManager
         _localDevice = new DeviceInfo
         {
             DeviceId = deviceId,
-            DeviceName = deviceName,
-            DeviceType = deviceType,
-            Port = transferPort,
+            DeviceName = options.DeviceName,
+            DeviceType = options.DeviceType,
+            Port = options.TransferPort,
             IpAddress = LocalNetworkHelper.GetPreferredIPv4Address(),
-            SupportsTls = tlsEnabled
+            SupportsTls = options.TlsEnabled
         };
 
-        // 初始化服务
-        _discoveryService = new CompositeDiscoveryService(_localDevice, discoveryOptions, loggerFactory);
-        _fileTransferService = new TcpFileTransferService(
-            deviceId,
-            directoryService,
-            transferPort,
-            tlsEnabled,
-            loggerFactory,
-            conflictPolicy,
-            uploadLimitKBps);
+        // 初始化协作者：优先使用注入实现，否则创建默认实现并标记所有权
+        _ownsDiscoveryService = dependencies?.Discovery is null;
+        _discoveryService = dependencies?.Discovery
+            ?? new CompositeDiscoveryService(_localDevice, options.DiscoveryOptions, loggerFactory);
+
+        _ownsFileTransferService = dependencies?.FileTransfer is null;
+        _fileTransferService = dependencies?.FileTransfer
+            ?? new TcpFileTransferService(
+                deviceId,
+                directoryService,
+                options.TransferPort,
+                options.TlsEnabled,
+                loggerFactory,
+                options.ConflictPolicy,
+                options.UploadLimitKBps);
 
         // 手动直连 / 网段扫描（跨子网与广播被拦截场景的兜底方案）
-        _probeService = new DeviceProbeService(_localDevice, transferPort, loggerFactory);
-        _subnetScanner = new SubnetScanner(_probeService, loggerFactory);
+        _probeService = dependencies?.Probe
+            ?? new DeviceProbeService(_localDevice, options.TransferPort, loggerFactory);
+        _subnetScanner = dependencies?.SubnetScanner
+            ?? new SubnetScanner(_probeService, loggerFactory);
 
         // TOFU 事件转发给 UI（首次信任 / 指纹不一致）
         if (_fileTransferService.FingerprintStore is { } fingerprintStore)
@@ -559,21 +561,6 @@ public class FileShareServiceManager : IFileShareServiceManager
         }
     }
 
-    private static void TryDeleteFile(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch (Exception)
-        {
-            // 临时文件清理失败可忽略
-        }
-    }
-
     /// <summary>发送队列中的一项：本地路径 + 对端相对路径。</summary>
     private sealed record FileSendItem(string FilePath, string? RelativePath);
 
@@ -647,8 +634,7 @@ public class FileShareServiceManager : IFileShareServiceManager
             _logger.LogWarning(ex, "异步停止服务时出错");
         }
 
-        _discoveryService.Dispose();
-        _fileTransferService.Dispose();
+        DisposeOwnedServices();
         GC.SuppressFinalize(this);
     }
 
@@ -661,8 +647,21 @@ public class FileShareServiceManager : IFileShareServiceManager
         Task.Run(async () => await StopServicesAsync().ConfigureAwait(false))
             .GetAwaiter()
             .GetResult();
-        _discoveryService.Dispose();
-        _fileTransferService.Dispose();
+        DisposeOwnedServices();
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>只释放管理器自己创建的协作者；注入实例的生命周期由调用方负责。</summary>
+    private void DisposeOwnedServices()
+    {
+        if (_ownsDiscoveryService)
+        {
+            _discoveryService.Dispose();
+        }
+
+        if (_ownsFileTransferService)
+        {
+            _fileTransferService.Dispose();
+        }
     }
 }

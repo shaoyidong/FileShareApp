@@ -96,8 +96,11 @@ public sealed class AppSettings
     /// <summary>是否启用「与官方 LocalSend 互通」（本机作为 LocalSend 接收端）。</summary>
     public bool LocalSendEnabled { get; set; }
 
+    /// <summary>LocalSend 官方默认端口。</summary>
+    public const int DefaultLocalSendPort = 53317;
+
     /// <summary>LocalSend 服务端口（官方默认 53317）。</summary>
-    public int LocalSendPort { get; set; } = 53317;
+    public int LocalSendPort { get; set; } = DefaultLocalSendPort;
 
     /// <summary>LocalSend 接收 PIN（可空，对应官方客户端的 PIN 校验）。</summary>
     public string LocalSendPin { get; set; } = string.Empty;
@@ -245,7 +248,7 @@ public sealed class AppSettings
 
         if (LocalSendPort is < 1024 or > 65535)
         {
-            LocalSendPort = 53317;
+            LocalSendPort = DefaultLocalSendPort;
         }
 
         LocalSendPin = (LocalSendPin ?? string.Empty).Trim();

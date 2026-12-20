@@ -122,14 +122,14 @@ public sealed class ThemeService : IThemeService
                 return;
             }
 
-            try { skin.Resources[key] = value; } catch (Exception) { }
-            try { appResources?[key] = value; } catch (Exception) { }
+            try { skin.Resources[key] = value; } catch (Exception) { /* 类型不匹配：跳过该键，保留皮肤默认值 */ }
+            try { appResources?[key] = value; } catch (Exception) { /* 类型不匹配：跳过该键，保留应用默认值 */ }
         }
 
         foreach (var key in ThemePack.ResourceKeys)
         {
             object? baseValue = null;
-            try { baseValue = skin.Resources[key]; } catch (Exception) { }
+            try { baseValue = skin.Resources[key]; } catch (Exception) { /* 键不存在：按无基准值处理 */ }
 
             var value = pack.Colors.TryGetValue(key, out var overridden) && overridden is not null
                 ? overridden

@@ -22,13 +22,11 @@ public sealed class V2Routes
 {
     private readonly V2State _state;
     private readonly Func<ClientInfo> _getInfo;
-    private readonly Func<bool> _hasWeb;
 
-    public V2Routes(V2State state, Func<ClientInfo> getInfo, Func<bool> hasWeb)
+    public V2Routes(V2State state, Func<ClientInfo> getInfo)
     {
         _state = state;
         _getInfo = getInfo;
-        _hasWeb = hasWeb;
     }
 
     /// <summary>
@@ -57,7 +55,7 @@ public sealed class V2Routes
             DeviceModel = info.DeviceModel,
             DeviceType = info.DeviceType,
             Fingerprint = info.Token,
-            Download = _hasWeb()
+            Download = false
         };
         return new JsonResponse(HttpStatusCode.OK, LsJson.SerializeToUtf8Bytes(response));
     }
@@ -73,7 +71,7 @@ public sealed class V2Routes
             DeviceModel = info.DeviceModel,
             DeviceType = info.DeviceType,
             Fingerprint = info.Token,
-            Download = _hasWeb()
+            Download = false
         };
         return Task.FromResult<IHttpResponse>(
             new JsonResponse(HttpStatusCode.OK, LsJson.SerializeToUtf8Bytes(response)));

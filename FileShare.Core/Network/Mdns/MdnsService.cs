@@ -96,7 +96,7 @@ public sealed class MdnsService : IDeviceDiscoveryService
                 _udpClient.JoinMulticastGroup(group);
             }
             // 限制多播 TTL=255（mDNS 规范），避免跨子网泄漏
-            try { _udpClient.Ttl = 255; } catch { /* 部分平台不支持，忽略 */ }
+            try { _udpClient.Ttl = 255; } catch (Exception ex) { _logger.LogDebug(ex, "设置 mDNS 组播 TTL 失败（部分平台不支持）"); }
         }
         catch (Exception ex)
         {
@@ -134,11 +134,11 @@ public sealed class MdnsService : IDeviceDiscoveryService
         _cts?.Cancel();
 
         // 发送一条 TTL=0 的公告（goodbye），让对端尽快移除本设备
-        try { await SendGoodbyeAsync().ConfigureAwait(false); } catch { /* 忽略 */ }
+        try { await SendGoodbyeAsync().ConfigureAwait(false); } catch (Exception ex) { _logger.LogDebug(ex, "发送 mDNS 下线公告失败（对端可能延迟移除本设备）"); }
 
         if (_announceLoopTask != null)
         {
-            try { await _announceLoopTask.ConfigureAwait(false); } catch { }
+            try { await _announceLoopTask.ConfigureAwait(false); } catch (Exception ex) { _logger.LogDebug(ex, "等待 mDNS 公告循环结束时出错"); }
             _announceLoopTask = null;
         }
 
@@ -492,7 +492,7 @@ public sealed class MdnsService : IDeviceDiscoveryService
     {
         if (_isDisposed) return;
         _isDisposed = true;
-        try { _cts?.Cancel(); } catch { }
+        try { _cts?.Cancel(); } catch (Exception ex) { _logger.LogDebug(ex, "取消 mDNS 取消令牌失败"); }
         ReleaseResources();
         _cts?.Dispose();
         _sendLock.Dispose();

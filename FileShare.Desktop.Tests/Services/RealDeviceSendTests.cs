@@ -27,14 +27,14 @@ public class RealDeviceSendTests
         var trust = LocalSendTrustStore.LoadOrCreate(Path.Combine(root, "trust.json"));
         var sender = new LocalSendSender("FileShare-PC", identity, trust, NullLogger<LocalSendSender>.Instance);
 
-        var peer = await sender.ProbeAsync(ip, 53317);
+        var peer = await sender.ProbeAsync(ip, 53317, TestContext.Current.CancellationToken);
         Assert.NotNull(peer);
         Console.WriteLine($"探测到设备: {peer!.Alias} {peer.IpAddress}:{peer.Port} {peer.Protocol} 指纹={peer.Fingerprint}");
 
         var filePath = Path.Combine(root, "来自电脑.txt");
-        await File.WriteAllTextAsync(filePath, "hello from FileShare desktop " + DateTime.Now.ToString("s"));
+        await File.WriteAllTextAsync(filePath, "hello from FileShare desktop " + DateTime.Now.ToString("s"), TestContext.Current.CancellationToken);
 
-        var result = await sender.SendAsync(peer, filePath);
+        var result = await sender.SendAsync(peer, filePath, cancellationToken: TestContext.Current.CancellationToken);
         Console.WriteLine($"发送结果: success={result.Success} error={result.Error}");
         Assert.True(result.Success, "发送失败: " + result.Error);
     }

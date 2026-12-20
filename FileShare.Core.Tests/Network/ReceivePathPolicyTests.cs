@@ -34,7 +34,7 @@ public class ReceivePathPolicyTests
     {
         var source = Path.Combine(_root, "source", "报告.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(source)!);
-        await File.WriteAllTextAsync(source, "hello");
+        await File.WriteAllTextAsync(source, "hello", TestContext.Current.CancellationToken);
 
         await using var harness = await TransferHarness.CreateAsync(_directoryService.Object, _root, FileNameConflictPolicy.Rename);
 
@@ -50,16 +50,16 @@ public class ReceivePathPolicyTests
     {
         var source = Path.Combine(_root, "source2", "over.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(source)!);
-        await File.WriteAllTextAsync(source, "v1");
+        await File.WriteAllTextAsync(source, "v1", TestContext.Current.CancellationToken);
 
         await using var harness = await TransferHarness.CreateAsync(_directoryService.Object, _root, FileNameConflictPolicy.Overwrite);
 
         Assert.True(await harness.SendAsync(source), harness.Diagnostics);
-        await File.WriteAllTextAsync(source, "v2");
+        await File.WriteAllTextAsync(source, "v2", TestContext.Current.CancellationToken);
         Assert.True(await harness.SendAsync(source), harness.Diagnostics);
 
         Assert.False(File.Exists(Path.Combine(_root, "over (1).txt")), harness.Diagnostics);
-        Assert.Equal("v2", await File.ReadAllTextAsync(Path.Combine(_root, "over.txt")));
+        Assert.Equal("v2", await File.ReadAllTextAsync(Path.Combine(_root, "over.txt"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class ReceivePathPolicyTests
     {
         var source = Path.Combine(_root, "source3", "photo.jpg");
         Directory.CreateDirectory(Path.GetDirectoryName(source)!);
-        await File.WriteAllBytesAsync(source, new byte[] { 1, 2, 3 });
+        await File.WriteAllBytesAsync(source, new byte[] { 1, 2, 3 }, TestContext.Current.CancellationToken);
 
         await using var harness = await TransferHarness.CreateAsync(_directoryService.Object, _root, FileNameConflictPolicy.Rename);
 
@@ -83,7 +83,7 @@ public class ReceivePathPolicyTests
     {
         var source = Path.Combine(_root, "source4", "evil.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(source)!);
-        await File.WriteAllTextAsync(source, "evil");
+        await File.WriteAllTextAsync(source, "evil", TestContext.Current.CancellationToken);
 
         await using var harness = await TransferHarness.CreateAsync(_directoryService.Object, _root, FileNameConflictPolicy.Rename);
 

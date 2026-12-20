@@ -34,7 +34,6 @@
 
 	<ItemGroup>
 		<AvaloniaResource Include="Assets\**" />
-		<AvaloniaResource Remove="Assets\Fonts\FluentUI.cs" />
 		<Content Include="Assets\logo.ico" />
 		<Folder Include="runtimes\linux-arm64\native\" />
 		<Folder Include="runtimes\linux-arm\native\" />
@@ -118,18 +117,14 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\FileShare.Core\FileShare.Core.csproj" />
-		<ProjectReference Include="..\LocalSend.Core\LocalSend.Core.csproj" />
+		<ProjectReference Include="..\FileShare.Presentation\FileShare.Presentation.csproj" />
+		<!-- LocalSend 互通只通过 FileShare.LocalSend 桥接；不直接引用 LocalSend.Core -->
 		<ProjectReference Include="..\FileShare.LocalSend\FileShare.LocalSend.csproj" />
 		<!-- 框架层（仿 Prism 精简 AOT 版，NuGet 包：MVVM 基座 / 参数 / 事件 / i18n 机制 + 弹窗 / 区域导航 / loc:Tr / Toast） -->
 		<PackageReference Include="Shyd.Prism.Core" Version="1.1.0" />
 		<PackageReference Include="Shyd.Prism.Avalonia" Version="1.1.0" />
 	</ItemGroup>
 
-	<ItemGroup>
-	  <Compile Update="Assets\Fonts\FluentUI.cs">
-	    <CopyToOutputDirectory>Never</CopyToOutputDirectory>
-	  </Compile>
-	</ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FileShare.Desktop.Tests" />
   </ItemGroup>

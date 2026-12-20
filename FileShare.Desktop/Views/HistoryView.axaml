@@ -5,8 +5,9 @@
     xmlns:loc="using:Shyd.Prism.Localization"
     xmlns:converters="using:FileShare.Desktop.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:fonts="using:FileShare.Desktop.Assets.Fonts"
+    xmlns:fonts="using:FileShare.Presentation"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pres="using:FileShare.Presentation"
     xmlns:vm="using:FileShare.Desktop.ViewModels"
     d:DesignHeight="600"
     d:DesignWidth="960"
@@ -16,7 +17,7 @@
 
     <!--  历史卡片模板：被每行左右两个卡位共享（曾为 ItemsControl.ItemTemplate）  -->
     <UserControl.Resources>
-        <DataTemplate x:Key="HistoryCardTemplate" x:DataType="vm:HistoryItemViewModel">
+        <DataTemplate x:Key="HistoryCardTemplate" x:DataType="pres:HistoryItemViewModel">
             <Border Padding="6,5" Classes="card">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                     <!--  文件图标 / 缩略图  -->

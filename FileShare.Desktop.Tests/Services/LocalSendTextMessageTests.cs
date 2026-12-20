@@ -1,5 +1,4 @@
 using FileShare.LocalSend;
-using LocalSend.Core.Http.DtoV2;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Diagnostics;
 using System.Net;
@@ -121,8 +120,8 @@ public class LocalSendTextMessageTests
             var trust = LocalSendTrustStore.LoadOrCreate(Path.Combine(root, "trust.json"));
             var sender = new LocalSendSender("Sender", identity, trust,
                 NullLogger<LocalSendSender>.Instance);
-            var peer = new LocalSendPeer("localsend:text-msg", "Phone", "127.0.0.1",
-                (ushort)port, ProtocolTypeV2.Http, string.Empty);
+            var peer = LocalSendPeer.Create("localsend:text-msg", "Phone", "127.0.0.1",
+                port, usesHttps: false, string.Empty);
 
             await assertions(sender, peer, root);
         }

@@ -4,7 +4,7 @@ using FileShare.Core.Network.Discovery;
 namespace FileShare.Core.Tests.Network;
 
 /// <summary>
-/// <see cref="UdpMulticastDiscoveryService"/> 的基础行为测试。
+/// <see cref="UdpDiscoveryService"/> 的基础行为测试。
 /// <para>这些用例不依赖网络上的其他设备，只验证构造、启动/停止与事件注册等生命周期行为。</para>
 /// </summary>
 public class UdpDiscoveryServiceTests
@@ -24,14 +24,14 @@ public class UdpDiscoveryServiceTests
     [Fact]
     public void Constructor_InitializesCorrectly()
     {
-        using var service = new UdpMulticastDiscoveryService(CreateLocalDevice(), "224.0.0.167", 35317);
+        using var service = new UdpDiscoveryService(CreateLocalDevice(), "224.0.0.167", 35317);
         Assert.NotNull(service);
     }
 
     [Fact]
     public void Event_OnDeviceDiscovered_CanBeRegistered()
     {
-        using var service = new UdpMulticastDiscoveryService(CreateLocalDevice(), "224.0.0.167", 35317);
+        using var service = new UdpDiscoveryService(CreateLocalDevice(), "224.0.0.167", 35317);
 
         var called = false;
         service.OnDeviceDiscovered += device =>
@@ -47,10 +47,10 @@ public class UdpDiscoveryServiceTests
     [Fact]
     public async Task StartAsync_And_StopAsync_ExecuteWithoutException()
     {
-        using var service = new UdpMulticastDiscoveryService(CreateLocalDevice(), "224.0.0.167", 35317);
+        using var service = new UdpDiscoveryService(CreateLocalDevice(), "224.0.0.167", 35317);
 
         await service.StartAsync();
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         await service.SendServiceQueryAsync();
         await service.StopAsync();
 
@@ -60,7 +60,7 @@ public class UdpDiscoveryServiceTests
     [Fact]
     public void Dispose_ReleasesResources()
     {
-        var service = new UdpMulticastDiscoveryService(CreateLocalDevice(), "224.0.0.167", 35317);
+        var service = new UdpDiscoveryService(CreateLocalDevice(), "224.0.0.167", 35317);
         service.Dispose();
 
         // 重复释放不应抛异常

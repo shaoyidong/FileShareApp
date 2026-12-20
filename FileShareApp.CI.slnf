@@ -1,0 +1,17 @@
+{
+  "solution": {
+    "path": "FileShareApp.sln",
+    "projects": [
+      "FileShare.Core\\FileShare.Core.csproj",
+      "FileShare.Presentation\\FileShare.Presentation.csproj",
+      "FileShare.Crypto\\FileShare.Crypto.csproj",
+      "LocalSend.Core\\LocalSend.Core.csproj",
+      "FileShare.LocalSend\\FileShare.LocalSend.csproj",
+      "FileShare.Desktop\\FileShare.Desktop.csproj",
+      "LocalSend.Example\\LocalSend.Example.csproj",
+      "FileShare.Core.Tests\\FileShare.Core.Tests.csproj",
+      "LocalSend.Core.Tests\\LocalSend.Core.Tests.csproj",
+      "FileShare.Desktop.Tests\\FileShare.Desktop.Tests.csproj"
+    ]
+  }
+}

@@ -45,7 +45,7 @@ public class TcpFileTransferIntegrationTests
         // 写入 256KB 数据（多块 64KB 缓冲，覆盖 Channel 多轮生产/消费）
         var data = new byte[256 * 1024];
         Random.Shared.NextBytes(data);
-        await File.WriteAllBytesAsync(sourceFile, data);
+        await File.WriteAllBytesAsync(sourceFile, data, TestContext.Current.CancellationToken);
 
         var receivedSignal = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -84,27 +84,27 @@ public class TcpFileTransferIntegrationTests
             };
 
             // Act: 发送文件
-            var success = await sender.SendFileAsync(sourceFile, targetDevice, "sender-device");
+            var success = await sender.SendFileAsync(sourceFile, targetDevice, "sender-device", cancellationToken: TestContext.Current.CancellationToken);
 
             // Assert: 传输成功
             if (!success)
             {
-                await Task.WhenAny(senderCompleted.Task, Task.Delay(3000));
+                await Task.WhenAny(senderCompleted.Task, Task.Delay(3000, TestContext.Current.CancellationToken));
                 var (status, msg) = senderCompleted.Task.IsCompleted
-                    ? senderCompleted.Task.Result
+                    ? await senderCompleted.Task
                     : (TransferStatus.Failed, "未触发完成事件");
                 Assert.Fail($"SendFileAsync 返回 false。发送方状态={status}, 消息={msg}");
             }
 
-            await Task.WhenAny(receivedSignal.Task, Task.Delay(10000));
-            var receivedMessage = receivedSignal.Task.IsCompleted ? receivedSignal.Task.Result : "超时未收到完成事件";
+            await Task.WhenAny(receivedSignal.Task, Task.Delay(10000, TestContext.Current.CancellationToken));
+            var receivedMessage = receivedSignal.Task.IsCompleted ? await receivedSignal.Task : "超时未收到完成事件";
             Assert.DoesNotContain("未完成", receivedMessage ?? "");
             Assert.DoesNotContain("超时", receivedMessage ?? "");
 
             // 接收的文件内容一致
             var receivedFile = Path.Combine(tempDir, Path.GetFileName(sourceFile));
             Assert.True(File.Exists(receivedFile), "接收文件应存在");
-            var receivedData = await File.ReadAllBytesAsync(receivedFile);
+            var receivedData = await File.ReadAllBytesAsync(receivedFile, TestContext.Current.CancellationToken);
             Assert.Equal(data, receivedData);
 
             // 传输度量：累计发送/接收字节数应 >= 文件大小
@@ -133,7 +133,7 @@ public class TcpFileTransferIntegrationTests
 
         var tempDir = _mockDirectoryService.Object.GetDownloadsDirectory();
         var sourceFile = Path.Combine(tempDir, "reject_" + Guid.NewGuid().ToString("N") + ".bin");
-        await File.WriteAllBytesAsync(sourceFile, new byte[1024]);
+        await File.WriteAllBytesAsync(sourceFile, new byte[1024], TestContext.Current.CancellationToken);
 
         // 接收方：自动拒绝
         receiver.OnTransferRequestSendAndReceive += info =>
@@ -158,13 +158,13 @@ public class TcpFileTransferIntegrationTests
             };
 
             // Act
-            var success = await sender.SendFileAsync(sourceFile, targetDevice, "sender-device");
+            var success = await sender.SendFileAsync(sourceFile, targetDevice, "sender-device", cancellationToken: TestContext.Current.CancellationToken);
 
             // Assert
             Assert.False(success, "被拒绝时应返回 false");
-            await Task.WhenAny(senderCompleted.Task, Task.Delay(5000));
+            await Task.WhenAny(senderCompleted.Task, Task.Delay(5000, TestContext.Current.CancellationToken));
             Assert.True(senderCompleted.Task.IsCompleted, "应触发发送方完成事件");
-            Assert.Equal(TransferStatus.Cancelled, senderCompleted.Task.Result);
+            Assert.Equal(TransferStatus.Cancelled, await senderCompleted.Task);
         }
         finally
         {

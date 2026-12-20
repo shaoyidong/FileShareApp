@@ -1,0 +1,20 @@
+# LocalSend Rust FFI 桥接 PoC
+# 目的：验证 C# / NativeAOT 通过 C ABI 直接复用上游 localsend Rust core 的路线。
+# 上游版本固定为与 docs/LocalSend.Core上游同步映射.md 一致的基线 commit（Apache-2.0）。
+
+[package]
+name = "localsend-ffi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "localsend_ffi"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+# 直接依赖上游仓库中的 packages/core crate（workspace member 名为 localsend）。
+# 仅用到 DTO 序列化探针，因此不需要 tokio 运行时；但 dto_v2 位于 upstream 的 http feature 下。
+# 若内网无法访问 GitHub，可先克隆上游仓库，改为:
+#   localsend = { path = "../localsend/packages/core", features = ["http"] }
+localsend = { git = "https://github.com/localsend/localsend.git", rev = "c9c3e3fc01fbf96a835838b067a30f51787344bc", features = ["http"] }

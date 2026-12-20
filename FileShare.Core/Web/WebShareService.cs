@@ -91,18 +91,20 @@ public sealed class WebShareService : IWebShareService
         {
             _cts?.Cancel();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // 忽略
+            // 取消令牌可能已被连接线程释放，停止流程不应因此中断
+            _logger.LogDebug(ex, "取消网页分享的令牌时出错");
         }
 
         try
         {
             listener?.Stop();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // 忽略
+            // 监听器可能已被系统回收，忽略即可
+            _logger.LogDebug(ex, "停止网页分享监听器时出错");
         }
 
         _cts?.Dispose();
@@ -155,7 +157,7 @@ public sealed class WebShareService : IWebShareService
                 }
                 finally
                 {
-                    try { client.Close(); } catch (Exception) { }
+                    try { client.Close(); } catch (Exception ex) { _logger.LogDebug(ex, "关闭网页分享连接失败（对端可能已断开）"); }
                     _connectionGate.Release();
                 }
             }, CancellationToken.None);
@@ -200,7 +202,7 @@ public sealed class WebShareService : IWebShareService
                 return;
             }
 
-            await WriteTextAsync(stream, 200, "text/html; charset=utf-8", WebPage, cancellationToken).ConfigureAwait(false);
+            await WriteTextAsync(stream, 200, "text/html; charset=utf-8", WebPage.Value, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -289,7 +291,7 @@ public sealed class WebShareService : IWebShareService
         {
             _logger.LogWarning(ex, "网页分享保存文件失败: {Path}", targetPath);
             FileReceiveFailed?.Invoke(targetPath, transferId);
-            try { if (File.Exists(partPath)) File.Delete(partPath); } catch (Exception) { }
+            try { if (File.Exists(partPath)) File.Delete(partPath); } catch (Exception cleanupEx) { _logger.LogDebug(cleanupEx, "删除未完成的网页分享临时文件失败: {Path}", partPath); }
 
             await WriteTextAsync(stream, 500, "application/json; charset=utf-8",
                 "{\"ok\":false,\"error\":\"保存失败\"}", cancellationToken).ConfigureAwait(false);
@@ -458,21 +460,23 @@ public sealed class WebShareService : IWebShareService
 
             return "[" + string.Join(",", files) + "]";
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogDebug(ex, "枚举已接收文件失败: {Directory}", _saveDirectory);
             return "[]";
         }
     }
 
-    private static string? LocalAddress()
+    private string? LocalAddress()
     {
         try
         {
             var addresses = Network.LocalNetworkHelper.GetLocalIPv4Addresses();
             return addresses.Count > 0 ? addresses[0].ToString() : null;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogDebug(ex, "获取本机 IPv4 地址失败，网页分享 URL 将回退到 127.0.0.1");
             return null;
         }
     }
@@ -481,109 +485,18 @@ public sealed class WebShareService : IWebShareService
 
     #region 页面
 
-    private const string WebPage = """
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>FileShare 网页传文件</title>
-<style>
-  body { font-family: "Segoe UI", Tahoma, "Microsoft YaHei", sans-serif; background:#ECE9D8; margin:0; padding:24px; }
-  .card { max-width: 560px; margin: 0 auto; background:#fff; border:1px solid #7F9DB9; border-radius:3px; padding:20px; }
-  h1 { font-size:18px; margin:0 0 12px; }
-  p.hint { color:#555; font-size:13px; line-height:1.6; }
-  .row { display:flex; gap:8px; align-items:center; margin:12px 0; }
-  input[type=password] { padding:6px 8px; border:1px solid #7F9DB9; width:120px; }
-  button { padding:7px 16px; border:1px solid #003C74; border-radius:3px; color:#fff; font-weight:bold;
-           background:linear-gradient(#5B9BE8,#1B4C96); cursor:pointer; }
-  button:disabled { opacity:.5; cursor:default; }
-  #drop { border:2px dashed #9DB8D8; border-radius:4px; padding:28px; text-align:center; color:#456; margin:14px 0; }
-  #drop.hover { background:#E3EEFC; }
-  progress { width:100%; height:16px; }
-  ul { padding-left:18px; color:#333; font-size:13px; }
-  .err { color:#B00000; font-size:13px; }
-</style>
-</head>
-<body>
-<div class="card">
-  <h1>FileShare · 网页传文件</h1>
-  <p class="hint">在手机上打开这个页面，输入电脑上显示的 PIN，选择文件即可发送到电脑（无需安装 App）。</p>
-  <div class="row">
-    <label>PIN</label>
-    <input id="pin" type="password" inputmode="numeric" placeholder="6 位数字" />
-    <button id="sendBtn">选择文件并发送</button>
-  </div>
-  <input id="picker" type="file" multiple style="display:none" />
-  <div id="drop">把文件拖到这里，或点上面的按钮选择文件</div>
-  <progress id="bar" value="0" max="100" style="display:none"></progress>
-  <div id="msg" class="err"></div>
-  <ul id="list"></ul>
-</div>
-<script>
-const picker = document.getElementById('picker');
-const bar = document.getElementById('bar');
-const msg = document.getElementById('msg');
-const drop = document.getElementById('drop');
-const pinBox = document.getElementById('pin');
-const sendBtn = document.getElementById('sendBtn');
-const list = document.getElementById('list');
+    /// <summary>网页分享页面（嵌入资源，见 Web\WebSharePage.html）。</summary>
+    private static readonly Lazy<string> WebPage = new(LoadWebPage);
 
-pinBox.value = localStorage.getItem('fileshare_pin') || '';
-pinBox.addEventListener('change', () => localStorage.setItem('fileshare_pin', pinBox.value));
+    private static string LoadWebPage()
+    {
+        const string resourceName = "FileShare.Core.Web.WebSharePage.html";
+        using var resource = typeof(WebShareService).Assembly.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException($"缺少嵌入资源 {resourceName}");
+        using var reader = new StreamReader(resource, Encoding.UTF8);
 
-async function upload(file) {
-  const pin = pinBox.value.trim();
-  if (!pin) { msg.textContent = '请先输入 PIN'; return; }
-  msg.textContent = '';
-  bar.style.display = 'block';
-  bar.value = 0;
-
-  const url = '/upload?name=' + encodeURIComponent(file.name) + '&pin=' + encodeURIComponent(pin);
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', url);
-  xhr.setRequestHeader('X-Pin', pin);
-  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-  xhr.upload.onprogress = e => { if (e.lengthComputable) bar.value = e.loaded / e.total * 100; };
-
-  const done = new Promise((resolve, reject) => {
-    xhr.onload = () => {
-      if (xhr.status === 200) { resolve(); } else {
-        let text = xhr.responseText || ('HTTP ' + xhr.status);
-        try { text = JSON.parse(text).error || text; } catch (e) {}
-        reject(new Error(text));
-      }
-    };
-    xhr.onerror = () => reject(new Error('网络错误'));
-  });
-
-  xhr.send(file);
-  await done;
-  const item = document.createElement('li');
-  item.textContent = '✓ ' + file.name;
-  list.prepend(item);
-}
-
-async function uploadAll(files) {
-  for (const file of files) {
-    try { await upload(file); }
-    catch (e) { msg.textContent = file.name + '：' + e.message; }
-  }
-  bar.style.display = 'none';
-}
-
-sendBtn.addEventListener('click', () => picker.click());
-picker.addEventListener('change', () => { if (picker.files.length) { uploadAll(picker.files); picker.value = ''; } });
-drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('hover'); });
-drop.addEventListener('dragleave', () => drop.classList.remove('hover'));
-drop.addEventListener('drop', e => {
-  e.preventDefault(); drop.classList.remove('hover');
-  if (e.dataTransfer.files.length) uploadAll(e.dataTransfer.files);
-});
-</script>
-</body>
-</html>
-""";
+        return reader.ReadToEnd();
+    }
 
     #endregion
 }

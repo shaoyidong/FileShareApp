@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FileShare.Core\FileShare.Core.csproj" />
+    <ProjectReference Include="..\FileShare.Presentation\FileShare.Presentation.csproj" />
   </ItemGroup>
 
 </Project>

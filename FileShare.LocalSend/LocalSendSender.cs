@@ -29,7 +29,6 @@ namespace FileShare.LocalSend;
 public sealed class LocalSendSender
 {
     private const string FileId = "1";
-    private const string ProtocolVersion = "2.3";
 
     /// <summary>文本消息正文已在 prepare-upload 送达后，等待 upload 确认的最长时间。</summary>
     private static readonly TimeSpan TextMessageUploadGrace = TimeSpan.FromSeconds(5);
@@ -152,7 +151,7 @@ public sealed class LocalSendSender
             Info = new RegisterDtoV2
             {
                 Alias = _alias,
-                Version = ProtocolVersion,
+                Version = LocalSendProtocol.AnnounceVersion,
                 DeviceType = _deviceType,
                 Fingerprint = _identity.Fingerprint,
                 Port = 0,

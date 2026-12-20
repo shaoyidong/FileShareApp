@@ -6,5 +6,5 @@ namespace LocalSend.Core.Http.DtoV2;
 public static class ProtocolVersionV2
 {
     /// <summary>本库实现的 v2 协议 major.minor 版本。</summary>
-    public const string Version = "2.1";
+    public const string Version = LocalSendProtocol.ServerVersion;
 }

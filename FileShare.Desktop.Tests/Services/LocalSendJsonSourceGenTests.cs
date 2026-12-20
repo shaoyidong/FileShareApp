@@ -1,13 +1,12 @@
+using LocalSend.Core.Http.Dto;
 using LocalSend.Core.Http.DtoV2;
 using LocalSend.Core.Json;
-using LocalSend.Core.WebRtc;
-using LocalSend.Core.WebRtc.Signaling;
 
 namespace FileShare.Desktop.Tests.Services;
 
 /// <summary>
-/// AOT JSON 源生成元数据自检：确保 HTTP DTO、内部标签 union（WebRTC / 信令）
-/// 都能在不使用反射的前提下正确往返，且序列化结果带协议要求的 type/status 标签。
+/// AOT JSON 源生成元数据自检：确保保留的 HTTP DTO 都能在不使用反射的前提下正确往返。
+/// （WebRTC / 信令 union 报文已随未用模块裁剪移除，见 docs/LocalSend.Core上游同步映射.md）
 /// </summary>
 public class LocalSendJsonSourceGenTests
 {
@@ -25,66 +24,57 @@ public class LocalSendJsonSourceGenTests
     }
 
     [Fact]
-    public void TaggedUnion_BaseTyped_SerializesStatusTag()
+    public void V3RegisterDto_RoundTrip()
     {
-        RtcTokenResponse response = new RtcTokenResponse.Ok { Token = "abc" };
-        var json = LsJson.Serialize(response);
-
-        Assert.Contains("\"status\":\"OK\"", json);
-        Assert.Contains("\"token\":\"abc\"", json);
-        Assert.IsType<RtcTokenResponse.Ok>(LsJson.Deserialize<RtcTokenResponse>(json));
-    }
-
-    [Fact]
-    public void TaggedUnion_SubclassTyped_SerializesStatusTag()
-    {
-        var json = LsJson.Serialize(new RtcTokenResponse.Ok { Token = "abc" });
-
-        Assert.Contains("\"status\":\"OK\"", json);
-    }
-
-    [Fact]
-    public void TaggedUnion_RuntimeDispatch_SerializesStatusTag()
-    {
-        object response = new RtcFileListResponse.Pair { PublicKey = "pem" };
-        var json = LsJson.SerializeRuntime(response);
-
-        Assert.Contains("\"status\":\"PAIR\"", json);
-        Assert.Contains("\"publicKey\":\"pem\"", json);
-        Assert.IsType<RtcFileListResponse.Pair>(LsJson.Deserialize<RtcFileListResponse>(json));
-    }
-
-    [Fact]
-    public void SignalingMessage_RoundTrip()
-    {
-        WsClientMessage message = new WsClientMessage.Offer
+        var dto = new RegisterDto
         {
-            Sdp = new WsClientSdpMessage { SessionId = "s", Sdp = "x" }
-        };
-        var json = LsJson.Serialize(message);
-
-        Assert.Contains("\"type\":\"OFFER\"", json);
-        var back = LsJson.Deserialize<WsClientMessage>(json);
-        Assert.IsType<WsClientMessage.Offer>(back);
-    }
-
-    [Fact]
-    public void EveryRegisteredUnionVariant_HasTypeInfo()
-    {
-        // 所有同名嵌套类型都必须生成元数据（SYSLIB1031 冲突会让部分类型缺失）
-        Type[] variants =
-        {
-            typeof(RtcTokenResponse.Ok), typeof(RtcTokenResponse.PinRequired),
-            typeof(RtcPinReceivingResponse.TooManyAttempts),
-            typeof(RtcPinSendingResponse.Ok),
-            typeof(RtcFileListResponse.Declined),
-            typeof(RtcPairResponse.Ok),
-            typeof(WsServerMessage.Hello), typeof(WsClientMessage.Answer)
+            Alias = "v3-device",
+            Version = "2.3",
+            DeviceModel = "PC",
+            DeviceType = global::LocalSend.Core.Model.DeviceType.Desktop,
+            Token = "fp",
+            Port = 53317,
+            Protocol = ProtocolType.Http
         };
 
-        foreach (var type in variants)
+        var json = LsJson.Serialize(dto);
+        var back = LsJson.Deserialize<RegisterDto>(json);
+
+        Assert.NotNull(back);
+        Assert.Equal("v3-device", back!.Alias);
+        Assert.Equal(ProtocolType.Http, back.Protocol);
+        Assert.Equal((ushort)53317, back.Port);
+    }
+
+    [Fact]
+    public void V3NonceDto_RoundTrip()
+    {
+        var dto = new NonceRequest { Nonce = "bm9uY2U" };
+        var json = LsJson.Serialize(dto);
+        var back = LsJson.Deserialize<NonceRequest>(json);
+
+        Assert.NotNull(back);
+        Assert.Equal("bm9uY2U", back!.Nonce);
+        Assert.Contains("\"nonce\":\"bm9uY2U\"", json);
+    }
+
+    [Fact]
+    public void V3PrepareUploadDto_RoundTrip()
+    {
+        var dto = new PrepareUploadRequestDto
         {
-            Assert.NotNull(LsJson.Info(type));
-        }
+            Info = new RegisterDto { Alias = "sender", Token = "fp", Port = 53317 },
+            Files = new Dictionary<string, global::LocalSend.Core.Model.FileDto>
+            {
+                ["1"] = new() { Id = "1", FileName = "a.txt", Size = 3, FileType = "text/plain" }
+            }
+        };
+
+        var json = LsJson.Serialize(dto);
+        var back = LsJson.Deserialize<PrepareUploadRequestDto>(json);
+
+        Assert.NotNull(back);
+        Assert.Equal("sender", back!.Info.Alias);
+        Assert.Equal("a.txt", back.Files["1"].FileName);
     }
 }

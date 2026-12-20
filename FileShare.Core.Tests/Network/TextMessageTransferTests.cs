@@ -59,7 +59,7 @@ public class TextMessageTransferTests
 
             // Assert
             Assert.True(success);
-            var completed = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var completed = await received.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
             Assert.True(confirmAsked, "消息条目也应出现在传输列表里");
             Assert.True(completed.IsMessage);
             Assert.Equal(text, completed.MessageText);
@@ -72,7 +72,7 @@ public class TextMessageTransferTests
             Assert.DoesNotContain("\\", completed.FileName);
             Assert.Empty(Directory.GetFiles(tempDir)); // 文本消息不应落盘
 
-            var sent = await senderInfo.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var sent = await senderInfo.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.True(sent.IsMessage);
             Assert.Equal(text, sent.MessageText);
             Assert.Equal(TransferStatus.Completed, sent.Status);
@@ -125,7 +125,7 @@ public class TextMessageTransferTests
                 if (n == 0) break;
                 read += n;
             }
-        });
+        }, TestContext.Current.CancellationToken);
 
         try
         {
@@ -139,10 +139,10 @@ public class TextMessageTransferTests
             };
 
             var success = await sender.SendTextMessageAsync("hello", target, "sender-device");
-            await server.WaitAsync(TimeSpan.FromSeconds(10));
+            await server.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
             Assert.True(success, "无 ACK 也应视为已送达");
-            var result = await status.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var result = await status.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.Equal(TransferStatus.Completed, result);
         }
         finally
@@ -197,7 +197,7 @@ public class TextMessageTransferTests
             // 模拟旧版本数据库：没有 Message 列
             await using (var connection = new SqliteConnection($"Data Source={dbPath}"))
             {
-                await connection.OpenAsync();
+                await connection.OpenAsync(TestContext.Current.CancellationToken);
                 using var command = connection.CreateCommand();
                 command.CommandText = """
                     CREATE TABLE IF NOT EXISTS ReceiveHistory (
@@ -211,7 +211,7 @@ public class TextMessageTransferTests
                     INSERT INTO ReceiveHistory (SenderId, FileName, FileSize, SavePath, CreatedAt)
                     VALUES ('old-peer', 'old.txt', 1, '', '2024-01-01');
                     """;
-                await command.ExecuteNonQueryAsync();
+                await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
             }
 
             var service = new DatabaseService(dbPath);

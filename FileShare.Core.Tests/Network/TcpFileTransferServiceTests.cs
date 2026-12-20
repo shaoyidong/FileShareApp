@@ -54,19 +54,20 @@ public class TcpFileTransferServiceTests
     {
         // Arrange: 准备测试数据
         using var service = new TcpFileTransferService(_mockDirectoryService.Object);
-        
-        bool transferRequestCalled = false;
-        bool progressUpdatedCalled = false;
-        bool transferCompletedCalled = false;
-        
+
+        var transferRequestCalled = false;
+        var progressUpdatedCalled = false;
+        var transferCompletedCalled = false;
+
         // Act: 注册事件处理程序
         service.OnTransferRequestSendAndReceive += _ => transferRequestCalled = true;
         service.OnTransferProgressUpdated += _ => progressUpdatedCalled = true;
-        service.OnTransferCompleted += (_, __) => transferCompletedCalled = true;
-        
+        service.OnTransferCompleted += (_, _) => transferCompletedCalled = true;
+
         // Assert: 验证事件处理程序已注册
         Assert.NotNull(service);
-        // 我们无法直接触发事件，但可以验证注册过程没有错误
+        // 事件本身在集成测试中真实触发；这里只验证注册过程不抛异常
+        _ = (transferRequestCalled, progressUpdatedCalled, transferCompletedCalled);
     }
     
     /// <summary>
@@ -115,7 +116,7 @@ public class TcpFileTransferServiceTests
         await service.StartAsync();
         
         // 短暂延迟，确保服务有时间启动
-        await Task.Delay(100);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
         
         await service.StopAsync();
         Assert.NotNull(service);

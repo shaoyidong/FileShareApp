@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FileShare.Core.Models.Entities;
 using FileShare.Core.Services;
+using FileShare.Presentation;
 using FileShare.Desktop.Services;
 using Shyd.Prism.Regions;
 using System;
@@ -19,10 +20,8 @@ namespace FileShare.Desktop.ViewModels
 {
     public partial class HistoryViewModel : ViewModelBase
     {
-        /// <summary>每页加载条数：首屏只取一页，滚动到底部再续载，避免万条级记录一次拉全表。</summary>
-        private const int PageSize = 100;
-
         private readonly IFileShareServiceManager _serviceManager;
+        private readonly HistoryPager _historyPager;
         private readonly IPlatformDialogService _dialogService;
         private readonly IRegionManager _regionManager;
         private readonly IClipboardService _clipboardService;
@@ -30,12 +29,6 @@ namespace FileShare.Desktop.ViewModels
 
         /// <summary>当前筛选下已加载的记录（新的在前）。行的双列布局由 <see cref="RebuildRows"/> 拼装。</summary>
         private readonly List<HistoryItemViewModel> _loadedItems = new();
-
-        /// <summary>键集分页游标：已加载记录中最小的 Id，下一页取 Id 小于它的记录。</summary>
-        private int? _lastLoadedId;
-
-        /// <summary>当前筛选下的总条数（COUNT 查询，供「共 N 条」与是否还有下一页）。</summary>
-        private int _totalCount;
 
         /// <summary>串行化首屏 / 续载：滚动事件会高频触发 LoadMoreCommand。</summary>
         private bool _isBusy;
@@ -68,8 +61,8 @@ namespace FileShare.Desktop.ViewModels
         public FileShare.Core.Models.TransferDirection? DirectionFilter { get; private set; }
 
         /// <summary>条数文案：未加载完时附上已加载数，提示还能继续往下滚。</summary>
-        public string HistoryCountText => _totalCount > 0 && _loadedItems.Count < _totalCount
-            ? Loc.F("共 {0} 条（已加载 {1}）", _totalCount, _loadedItems.Count)
+        public string HistoryCountText => _historyPager.TotalCount > 0 && _loadedItems.Count < _historyPager.TotalCount
+            ? Loc.F("共 {0} 条（已加载 {1}）", _historyPager.TotalCount, _loadedItems.Count)
             : Loc.F("共 {0} 条", _loadedItems.Count);
 
         public HistoryViewModel(
@@ -80,6 +73,7 @@ namespace FileShare.Desktop.ViewModels
             IShellService shellService)
         {
             _serviceManager = serviceManager;
+            _historyPager = new HistoryPager(serviceManager);
             _dialogService = dialogService;
             _regionManager = regionManager ?? throw new ArgumentNullException(nameof(regionManager));
             _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
@@ -87,11 +81,11 @@ namespace FileShare.Desktop.ViewModels
             ReceiveHistoryRows = new ObservableCollection<HistoryRowViewModel>();
 
             BackCommand = new RelayCommand(Back);
-            DeleteHistoryCommand = new RelayCommand(async () => await DeleteHistoryAsync());
+            DeleteHistoryCommand = new AsyncRelayCommand(async () => await DeleteHistoryAsync());
             OpenFileCommand = new RelayCommand<HistoryItemViewModel>(OpenFile);
             ShowInFileManagerCommand = new RelayCommand<HistoryItemViewModel>(ShowInFileManager);
-            DeleteSingleHistoryCommand = new RelayCommand<HistoryItemViewModel>(async (history) => await DeleteSingleHistoryAsync(history));
-            CopyMessageCommand = new RelayCommand<HistoryItemViewModel>(async (history) => await CopyMessageAsync(history));
+            DeleteSingleHistoryCommand = new AsyncRelayCommand<HistoryItemViewModel>(async (history) => await DeleteSingleHistoryAsync(history));
+            CopyMessageCommand = new AsyncRelayCommand<HistoryItemViewModel>(async (history) => await CopyMessageAsync(history));
             ShowAllCommand = new RelayCommand(() => ApplyFilter(null, Loc.Get("全部")));
             ShowReceivedCommand = new RelayCommand(() => ApplyFilter(FileShare.Core.Models.TransferDirection.Receive, Loc.Get("仅接收")));
             ShowSentCommand = new RelayCommand(() => ApplyFilter(FileShare.Core.Models.TransferDirection.Send, Loc.Get("仅发送")));
@@ -127,11 +121,9 @@ namespace FileShare.Desktop.ViewModels
             IsLoading = true;
             try
             {
-                var page = await _serviceManager.GetReceiveHistoryPageAsync(PageSize, null, DirectionFilter);
-                _totalCount = await _serviceManager.CountReceiveHistoryAsync(DirectionFilter);
-
+                var items = await _historyPager.LoadFirstPageAsync(DirectionFilter);
                 _loadedItems.Clear();
-                _loadedItems.AddRange(page.Select(HistoryItemViewModel.FromEntity));
+                _loadedItems.AddRange(items);
                 RebuildRows();
             }
             catch (Exception ex)
@@ -156,12 +148,13 @@ namespace FileShare.Desktop.ViewModels
             _isBusy = true;
             try
             {
-                var page = await _serviceManager.GetReceiveHistoryPageAsync(PageSize, _lastLoadedId, DirectionFilter);
-                if (page.Count > 0)
+                var items = await _historyPager.LoadNextPageAsync(DirectionFilter);
+                if (items.Count > 0)
                 {
-                    _loadedItems.AddRange(page.Select(HistoryItemViewModel.FromEntity));
-                    RebuildRows();
+                    _loadedItems.AddRange(items);
                 }
+
+                RebuildRows();
             }
             catch (Exception ex)
             {
@@ -179,8 +172,7 @@ namespace FileShare.Desktop.ViewModels
         /// </summary>
         private void RebuildRows()
         {
-            _lastLoadedId = _loadedItems.Count > 0 ? _loadedItems[^1].Id : null;
-            HasMore = _loadedItems.Count < _totalCount;
+            HasMore = _historyPager.HasMore;
 
             var rows = new ObservableCollection<HistoryRowViewModel>();
             for (var i = 0; i < _loadedItems.Count; i += 2)
@@ -203,7 +195,7 @@ namespace FileShare.Desktop.ViewModels
                 {
                     await _serviceManager.ClearReceiveHistoryAsync();
                     _loadedItems.Clear();
-                    _totalCount = 0;
+                    _historyPager.NotifyCleared();
                     RebuildRows();
                 }
                 catch (Exception ex)
@@ -296,7 +288,7 @@ namespace FileShare.Desktop.ViewModels
             {
                 await _serviceManager.DeleteSingleReceiveHistoryAsync(history.Id);
                 _loadedItems.Remove(history);
-                _totalCount--;
+                _historyPager.NotifyItemDeleted();
                 RebuildRows();
             }
             catch (Exception ex)

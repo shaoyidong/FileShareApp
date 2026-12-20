@@ -10,14 +10,14 @@ using System.Text;
 
 namespace FileShare.Core.Network
 {
-    public class CompositeDiscoveryService : IDeviceDiscoveryService
+    public class CompositeDiscoveryService : IDeviceDiscoveryCoordinator
     {
         private const int DeviceExpirySeconds = 60;       
         private const int MaxDiscoveredDevices = 200;
         private readonly ILogger<CompositeDiscoveryService> _logger;
         private readonly ConcurrentDictionary<string, DeviceInfo> _devices = new();
-        private readonly UdpMulticastDiscoveryService? _udpMulticast;
-        private readonly UdpBroadcastDiscoveryService? _udpBroadcast;
+        private readonly UdpDiscoveryService? _udpMulticast;
+        private readonly UdpDiscoveryService? _udpBroadcast;
         private readonly DiscoveryOptions _discoveryOptions;
         private readonly MdnsService? _mdns;
         private readonly DeviceInfo _localDevice;
@@ -48,7 +48,7 @@ namespace FileShare.Core.Network
 
             _mdns = discoveryOptions.EnableMdns ? new MdnsService(localDevice, loggerFactory) : null;
             _udpMulticast = discoveryOptions.EnableUdpMulticast
-                ? new UdpMulticastDiscoveryService(
+                ? new UdpDiscoveryService(
                     localDevice,
                     discoveryOptions.UdpMulticastAddress,
                     discoveryOptions.UdpMulticastPort,
@@ -57,7 +57,7 @@ namespace FileShare.Core.Network
                     discoveryOptions.NetworkBlacklist)
                 : null;
             _udpBroadcast = discoveryOptions.EnableUdpBroadcast
-                ? new UdpBroadcastDiscoveryService(
+                ? new UdpDiscoveryService(
                     localDevice,
                     discoveryOptions.UdpBroadcastPort,
                     loggerFactory,
@@ -397,9 +397,9 @@ namespace FileShare.Core.Network
             }
         }
 
-        internal ICollection<DeviceInfo>? GetDiscoveredDevices()
+        public IReadOnlyCollection<DeviceInfo>? GetDiscoveredDevices()
         {
-            return _devices?.Values;
+            return _devices is { IsEmpty: false } ? _devices.Values.ToArray() : null;
         }
 
         protected virtual void Dispose(bool disposing)
@@ -408,7 +408,6 @@ namespace FileShare.Core.Network
             {
                 if (disposing)
                 {
-                    // TODO: 释放托管状态(托管状态)
                     Stop();
                     _mdns?.Dispose();
                     _udpMulticast?.Dispose();
@@ -417,24 +416,14 @@ namespace FileShare.Core.Network
                     _startStopLock.Dispose();
                 }
 
-                // TODO: 释放未托管的资源(未托管的对象)并重写终结器
-                // TODO: 将大型字段设置为 null
                 _disposedValue = true;
             }
         }
 
-        // // TODO: 仅当“Dispose(bool disposing)”拥有用于释放未托管资源的代码时才替代终结器
-        // ~CompositeDiscoveryService()
-        // {
-        //     // 不要更改此代码。请将清理代码放入“Dispose(bool disposing)”方法中
-        //     Dispose(disposing: false);
-        // }
-
         public void Dispose()
         {
-            // 不要更改此代码。请将清理代码放入“Dispose(bool disposing)”方法中
             Dispose(disposing: true);
             GC.SuppressFinalize(this);
-        }        
+        }
     }
 }

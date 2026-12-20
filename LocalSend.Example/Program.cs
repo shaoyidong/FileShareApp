@@ -8,7 +8,7 @@ using LocalSend.Core.Http.Server.Common;
 using LocalSend.Core.Http.Server.V2;
 using LocalSend.Core.Http.State;
 using LocalSend.Core.Model;
-using LocalSend.Core.WebRtc;
+using FileShare.LocalSend.Native;
 using System.Threading.Channels;
 
 
@@ -18,11 +18,27 @@ using System.Threading.Channels;
 // =====================================================================
 // LocalSend.Example — 控制台演示程序
 // 展示 LocalSend.Core 的核心用法：密钥生成、TLS 证书、HTTP 服务器、
-// HTTP 客户端扫描（HTTPS+mTLS 对接原版 LocalSend）、UDP 组播发现、
-// WebRTC Loopback 数据通道演示、事件通道消费。
+// HTTP 客户端扫描（HTTPS+mTLS 对接原版 LocalSend）、UDP 组播发现、事件通道消费。
+// 注：WebRTC / 信令等 FileShare 未使用的移植模块已裁剪（见 docs/LocalSend.Core上游同步映射.md）。
 // =====================================================================
 
 Console.WriteLine("=== LocalSend.Core 示例程序 ===");
+Console.WriteLine();
+
+// --------------------------
+// 0. Rust FFI 桥接探测（可选 PoC）
+// --------------------------
+Console.WriteLine("[0] 检查 Rust FFI 桥接（native/localsend-ffi）...");
+if (LocalSendNativeBridge.TryGetAbiVersion(out var ffiAbi))
+{
+    Console.WriteLine($"    检测到 localsend_ffi ABI v{ffiAbi}");
+    Console.WriteLine("    上游 RegisterDtoV2 序列化结果: " +
+                      (LocalSendNativeBridge.TrySerializeRegisterMessage("LocalSend.Example", 53317, "ffi-poc") ?? "<null>"));
+}
+else
+{
+    Console.WriteLine("    未加载 localsend_ffi 原生库（未构建时属正常降级；构建命令见 native/localsend-ffi/README.md）");
+}
 Console.WriteLine();
 
 // --------------------------
@@ -61,9 +77,7 @@ var server = new LocalSendServer(
     port: port,
     tlsConfig: null,
     info: clientInfo,
-    internalConfig: null,
-    v2Config: v2Config,
-    webSendConfig: null);
+    v2Config: v2Config);
 
 // 启动服务器（后台线程）
 var serverCts = new CancellationTokenSource();
@@ -281,57 +295,6 @@ using (var multicastService = new MulticastDiscoveryService(
 Console.WriteLine();
 
 // --------------------------
-// 5b. HTTP 子网扫描（原版 LocalSend "Search devices" 机制，组播的保底方案）
-// --------------------------
-// 当 UDP 组播因防火墙/虚拟网卡/路由等原因失效时，HTTP 子网扫描是最可靠的发现方式。
-// 原理：遍历本机所在 /24 子网的所有 IP（排除自己），并发 POST /api/localsend/v2/register，
-// 能成功响应的就是 LocalSend 设备。对齐 Dart 端 http_scan_discovery.dart（并发 50）。
-Console.WriteLine("[5b] HTTP 子网扫描设备发现（原版 Search devices 机制）...");
-Console.WriteLine("    使用 HTTPS + mTLS 客户端证书（与原版 LocalSend 默认配置一致）");
-
-//var scanService = new HttpScanDiscoveryService(
-//    httpClient: httpClientHttps,      // 带 mTLS 证书，能连原版 LocalSend 的 HTTPS 服务
-//    localInfo: clientInfo,
-//    port: port,
-//    protocol: ProtocolTypeV2.Https,   // 原版 LocalSend 默认 HTTPS
-//    ownFingerprint: tlsFingerprint,
-//    perRequestTimeout: TimeSpan.FromMilliseconds(3500));  // 5 秒，留足 TLS 握手时间
-
-//var scanFound = new System.Collections.Concurrent.ConcurrentDictionary<string, MulticastPeerInfo>(StringComparer.OrdinalIgnoreCase);
-//scanService.DeviceDiscovered += (_, peer) =>
-//{
-//    scanFound.TryAdd(peer.Fingerprint, peer);
-//};
-
-//try
-//{
-//    var scannedDevices = await scanService.ScanAllSubnetsAsync(serverCts.Token);
-
-//    if (scannedDevices.Count > 0)
-//    {
-//        Console.WriteLine($"    [HTTP扫描] 共发现 {scannedDevices.Count} 台设备:");
-//        foreach (var d in scannedDevices)
-//        {
-//            Console.WriteLine($"      - {d}");
-//        }
-//        // 特别提示 192.168.1.53
-//        var target = scannedDevices.FirstOrDefault(d => d.IP.ToString() == "192.168.1.53");
-//        if (target != null)
-//        {
-//            Console.WriteLine($"    ✓✓✓ 已成功扫描到 192.168.1.53: {target.Alias} (指纹 {target.Fingerprint.Substring(0, Math.Min(12, target.Fingerprint.Length))}...)");
-//        }
-//    }
-//    else
-//    {
-//        Console.WriteLine("    [HTTP扫描] 未发现任何设备");
-//    }
-//}
-//catch (Exception ex)
-//{
-//    Console.WriteLine($"    [HTTP扫描] 扫描异常: {ex.Message}");
-//}
-//Console.WriteLine();
-
 // --------------------------
 // 5c. HTTPS 文件传输演示（发送 + 接收）
 // --------------------------
@@ -503,90 +466,10 @@ try { File.Delete(transferFile); } catch { }
 Console.WriteLine();
 
 // --------------------------
-// 6. WebRTC Loopback 传输演示
+// 6. 清理
 // --------------------------
-Console.WriteLine("[6] WebRTC Loopback 传输演示...");
-
-var webrtcCts = new CancellationTokenSource();
-
-// 创建一对互连的 Loopback PeerConnection（A=发送端, B=接收端）
-var (peerA, peerB) = LoopbackPeerConnectionFactory.CreatePair();
-
-// 6.1 在 peerA（发送端）创建 data channel
-var dataChannelA = peerA.CreateDataChannel("data");
-
-// 6.2 在 peerB（接收端）注册 data channel 回调
-IRtcDataChannel? dataChannelB = null;
-var dataChannelBTcs = new TaskCompletionSource<IRtcDataChannel>();
-peerB.OnDataChannel(ch =>
-{
-    dataChannelB = ch;
-    dataChannelBTcs.TrySetResult(ch);
-});
-
-// 6.3 交换 SDP（模拟信令交换）
-// 发送端生成 offer
-string offer = await peerA.CreateOfferAsync(webrtcCts.Token);
-await peerA.SetLocalDescriptionAsync(offer, webrtcCts.Token);
-
-// 接收端设置远端 offer，生成 answer
-await peerB.SetRemoteDescriptionAsync(offer, isOffer: true, ct: webrtcCts.Token);
-string answer = await peerB.CreateAnswerAsync(webrtcCts.Token);
-await peerB.SetLocalDescriptionAsync(answer, webrtcCts.Token);
-
-// 发送端设置远端 answer
-await peerA.SetRemoteDescriptionAsync(answer, isOffer: false, ct: webrtcCts.Token);
-
-Console.WriteLine("    SDP 交换完成");
-
-// 6.4 等待 data channel 打开
-await dataChannelA.Opened.WaitAsync(webrtcCts.Token);
-Console.WriteLine("    发送端数据通道已打开");
-
-var recvChannel = await dataChannelBTcs.Task.WaitAsync(webrtcCts.Token);
-await recvChannel.Opened.WaitAsync(webrtcCts.Token);
-Console.WriteLine("    接收端数据通道已打开");
-
-// 6.5 发送端：发送文本消息
-await dataChannelA.SendTextAsync("hello from LocalSend!", webrtcCts.Token);
-Console.WriteLine("    发送端已发送消息");
-
-// 6.6 接收端：接收消息
-var receivedMsg = await recvChannel.Messages.ReadAsync(webrtcCts.Token);
-if (receivedMsg.IsString)
-{
-    var text = System.Text.Encoding.UTF8.GetString(receivedMsg.Data);
-    Console.WriteLine($"    接收端收到消息: {text}");
-}
-
-// 6.7 发送端：发送二进制数据
-byte[] binaryData = System.Text.Encoding.UTF8.GetBytes("Hello, WebRTC!");
-await dataChannelA.SendBinaryAsync(binaryData, webrtcCts.Token);
-Console.WriteLine($"    发送端已发送 {binaryData.Length} 字节二进制数据");
-
-// 6.8 接收端：接收二进制数据
-var receivedBinary = await recvChannel.Messages.ReadAsync(webrtcCts.Token);
-if (!receivedBinary.IsString)
-{
-    Console.WriteLine($"    接收端收到 {receivedBinary.Data.Length} 字节二进制数据");
-    var text = System.Text.Encoding.UTF8.GetString(receivedBinary.Data);
-    Console.WriteLine($"    内容: {text}");
-}
-
-// 6.9 关闭
-await dataChannelA.CloseAsync(webrtcCts.Token);
-await peerA.CloseAsync(webrtcCts.Token);
-await peerB.CloseAsync(webrtcCts.Token);
-
-Console.WriteLine("    Loopback 演示完成");
-Console.WriteLine();
-
-// --------------------------
-// 7. 清理
-// --------------------------
-Console.WriteLine("[7] 清理资源...");
+Console.WriteLine("[6] 清理资源...");
 serverCts.Cancel();
-webrtcCts.Dispose();
 
 try
 {

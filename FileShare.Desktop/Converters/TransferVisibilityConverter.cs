@@ -1,6 +1,6 @@
 using Avalonia.Data.Converters;
 using FileShare.Core.Models;
-using FileShare.Desktop.ViewModels;
+using FileShare.Presentation;
 using System;
 using System.Globalization;
 
@@ -21,7 +21,7 @@ namespace FileShare.Desktop.Converters
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            throw new NotImplementedException();
+            throw new NotSupportedException();
         }
     }
 }

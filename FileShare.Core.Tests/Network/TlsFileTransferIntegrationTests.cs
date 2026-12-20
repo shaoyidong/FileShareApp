@@ -47,7 +47,7 @@ public class TlsFileTransferIntegrationTests
         var sourceFile = Path.Combine(sourceDir, "tls_" + Guid.NewGuid().ToString("N") + ".bin");
         var data = new byte[64 * 1024];
         Random.Shared.NextBytes(data);
-        await File.WriteAllBytesAsync(sourceFile, data);
+        await File.WriteAllBytesAsync(sourceFile, data, TestContext.Current.CancellationToken);
 
         var receiverCompleted = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var senderCompleted = new TaskCompletionSource<(TransferStatus Status, string? Message)>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -80,23 +80,26 @@ public class TlsFileTransferIntegrationTests
                 SupportsTls = true
             };
 
-            var success = await sender.SendFileAsync(sourceFile, target, "sender-device", null, null);
+            var success = await sender.SendFileAsync(sourceFile, target, "sender-device", null, null, TestContext.Current.CancellationToken);
 
             if (!success)
             {
-                await Task.WhenAny(senderCompleted.Task, Task.Delay(5000));
-                var cause = senderCompleted.Task.IsCompleted
-                    ? $"{senderCompleted.Task.Result.Status} / {senderCompleted.Task.Result.Message}"
-                    : "未触发完成事件";
+                await Task.WhenAny(senderCompleted.Task, Task.Delay(5000, TestContext.Current.CancellationToken));
+                var cause = "未触发完成事件";
+                if (senderCompleted.Task.IsCompleted)
+                {
+                    var (status, message) = await senderCompleted.Task;
+                    cause = $"{status} / {message}";
+                }
                 Assert.Fail($"TLS 传输失败：{cause}");
             }
 
-            await Task.WhenAny(receiverCompleted.Task, Task.Delay(10000));
+            await Task.WhenAny(receiverCompleted.Task, Task.Delay(10000, TestContext.Current.CancellationToken));
             Assert.True(receiverCompleted.Task.IsCompleted, "接收方应在超时前完成");
 
             var receivedFile = Path.Combine(tempDir, Path.GetFileName(sourceFile));
             Assert.True(File.Exists(receivedFile), "接收到的文件应存在");
-            Assert.Equal(data, await File.ReadAllBytesAsync(receivedFile));
+            Assert.Equal(data, await File.ReadAllBytesAsync(receivedFile, TestContext.Current.CancellationToken));
 
             Assert.True(sender.TotalBytesSent >= data.Length);
             Assert.True(receiver.TotalBytesReceived >= data.Length);

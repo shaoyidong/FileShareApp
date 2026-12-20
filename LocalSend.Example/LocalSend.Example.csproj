@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LocalSend.Core\LocalSend.Core.csproj" />
+    <!-- 验证 Rust FFI PoC 桥接（原生库缺失时安全降级），不改变 LocalSend.Core 的协议行为 -->
+    <ProjectReference Include="..\FileShare.LocalSend\FileShare.LocalSend.csproj" />
   </ItemGroup>
 
 </Project>

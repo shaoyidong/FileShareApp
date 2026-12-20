@@ -26,8 +26,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 网页分享页面：作为嵌入资源，核心库不再包含大段 UI 字面量 -->
+    <EmbeddedResource Include="Web\WebSharePage.html" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 加密实现统一在 FileShare.Crypto（BouncyCastle 经其传递引用） -->
     <ProjectReference Include="..\FileShare.Crypto\FileShare.Crypto.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 测试需要直接验证内部协作类（ConnectionLimiter / TcpFileTransferService 活跃连接计数等） -->
+    <InternalsVisibleTo Include="FileShare.Core.Tests" />
   </ItemGroup>
 
 </Project>

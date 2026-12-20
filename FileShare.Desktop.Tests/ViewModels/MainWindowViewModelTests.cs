@@ -1,6 +1,7 @@
 using Moq;
 using Xunit;
 using FileShare.Desktop.ViewModels;
+using FileShare.Presentation;
 using FileShare.Core.Services;
 using FileShare.Core.Models;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -218,7 +219,9 @@ namespace FileShare.Desktop.Tests.ViewModels
             // Act - 先添加传输任务
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, initialTransferInfo);
             // 然后完成传输
-            _mockServiceManager.Raise(m => m.OnTransferCompleted += null, completedTransferInfo, null);
+#pragma warning disable CS8625 // Moq 触发事件要求使用 `+= null` 模式
+            _mockServiceManager.Raise(m => m.OnTransferCompleted += null, completedTransferInfo, (string?)null);
+#pragma warning restore CS8625
 
             // Assert
             Assert.Single(_viewModel.TransferTasks);
@@ -282,7 +285,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             _viewModel.SendFileCommand.Execute(null);
 
             // 等待异步操作完成
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
 
             // Assert
             Assert.Equal("请先选择目标设备", _viewModel.StatusMessage);
@@ -314,7 +317,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             _viewModel.AcceptTransferCommand.Execute(transferViewModel);
 
             // 等待异步操作完成
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
 
             // Assert
             // 保存目录会补上末尾分隔符（GetSafePath 的既定行为），期望值需一致
@@ -347,7 +350,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             _viewModel.RemoveTransferCommand.Execute(transferViewModel);
 
             // 等待异步操作完成
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
 
             // Assert
             _mockServiceManager.Verify(m => m.CancelTransfer("test-transfer-1"), Times.Once);
@@ -375,7 +378,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             _viewModel.RemoveTransferCommand.Execute(transferViewModel);
 
             // 等待异步操作完成
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
 
             // Assert
             // 对于已完成的任务，不应该调用CancelTransfer
@@ -404,7 +407,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             _viewModel.RemoveTransferCommand.Execute(transferViewModel);
 
             // 等待异步操作完成
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
 
             // Assert
             // 对于失败的任务，不应该调用CancelTransfer
@@ -445,7 +448,7 @@ namespace FileShare.Desktop.Tests.ViewModels
             _viewModel.SendFileCommand.Execute(null);
 
             // 等待异步操作完成
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
 
             // Assert
             _mockServiceManager.Verify(m => m.SendFileAsync(filePath, selectedDevice), Times.Once);
@@ -471,7 +474,9 @@ namespace FileShare.Desktop.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, transferInfo);
 
             // Act
-            _mockServiceManager.Raise(m => m.OnTransferCompleted += null, transferInfo, null);
+#pragma warning disable CS8625 // Moq 触发事件要求使用 `+= null` 模式
+            _mockServiceManager.Raise(m => m.OnTransferCompleted += null, transferInfo, (string?)null);
+#pragma warning restore CS8625
 
             // Assert
             Assert.Equal("文件传输完成: test.txt", _viewModel.StatusMessage);
@@ -554,7 +559,9 @@ namespace FileShare.Desktop.Tests.ViewModels
                             FilePath = path
                         };
                         _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, retried);
-                        _mockServiceManager.Raise(m => m.OnTransferCompleted += null, completed, null);
+#pragma warning disable CS8625 // Moq 触发事件要求使用 `+= null` 模式
+                        _mockServiceManager.Raise(m => m.OnTransferCompleted += null, completed, (string?)null);
+#pragma warning restore CS8625
                         return Task.FromResult(true);
                     });
 
@@ -720,7 +727,9 @@ namespace FileShare.Desktop.Tests.ViewModels
                     SenderId = "test-device-id", ReceiverId = receiverId, FilePath = path
                 };
                 _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, request);
-                _mockServiceManager.Raise(m => m.OnTransferCompleted += null, completed, null);
+#pragma warning disable CS8625 // Moq 触发事件要求使用 `+= null` 模式
+                _mockServiceManager.Raise(m => m.OnTransferCompleted += null, completed, (string?)null);
+#pragma warning restore CS8625
             }
         }
 

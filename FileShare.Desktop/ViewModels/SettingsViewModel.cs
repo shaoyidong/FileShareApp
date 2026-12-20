@@ -194,9 +194,9 @@ public partial class SettingsViewModel : ViewModelBase
 
         BackCommand = new RelayCommand(Back);
         SaveCommand = new RelayCommand(Save);
-        BrowseSaveDirectoryCommand = new RelayCommand(async () => await BrowseSaveDirectoryAsync());
+        BrowseSaveDirectoryCommand = new AsyncRelayCommand(async () => await BrowseSaveDirectoryAsync());
         ClearSaveDirectoryCommand = new RelayCommand(() => SaveDirectory = string.Empty);
-        ClearTrustedDevicesCommand = new RelayCommand(ClearTrustedDevices);
+        ClearTrustedDevicesCommand = new AsyncRelayCommand(ClearTrustedDevices);
         RefreshTrustedDevicesCommand = new RelayCommand(RefreshTrustedDevices);
         RegenerateWebSharePinCommand = new RelayCommand(RegenerateWebSharePin);
         OpenWebShareCommand = new RelayCommand(OpenWebShare);
@@ -486,7 +486,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    private async void ClearTrustedDevices()
+    private async Task ClearTrustedDevices()
     {
         var confirmed = await _dialogService.ShowConfirmationDialogAsync(
             Loc.Get("清除信任记录"),

@@ -28,7 +28,7 @@ public class LocalSendSendTests
             var receiveDirectory = Path.Combine(root, "received");
             Directory.CreateDirectory(receiveDirectory);
             var sourcePath = Path.Combine(root, "send-me.txt");
-            await File.WriteAllTextAsync(sourcePath, "hello localsend");
+            await File.WriteAllTextAsync(sourcePath, "hello localsend", TestContext.Current.CancellationToken);
 
             var port = GetFreePort();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -41,7 +41,7 @@ public class LocalSendSendTests
             var sender = CreateSender(root);
             var peer = new LocalSendPeer("localsend:http", "Receiver", "127.0.0.1", (ushort)port, ProtocolTypeV2.Http, string.Empty);
 
-            var result = await sender.SendAsync(peer, sourcePath);
+            var result = await sender.SendAsync(peer, sourcePath, cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.True(result.Success, "发送失败: " + result.Error);
             await AssertFileAsync(receiveDirectory, "send-me.txt", "hello localsend");
@@ -61,7 +61,7 @@ public class LocalSendSendTests
             var receiveDirectory = Path.Combine(root, "received");
             Directory.CreateDirectory(receiveDirectory);
             var sourcePath = Path.Combine(root, "secure.txt");
-            await File.WriteAllTextAsync(sourcePath, "encrypted hello");
+            await File.WriteAllTextAsync(sourcePath, "encrypted hello", TestContext.Current.CancellationToken);
 
             var (certPem, keyPem, fingerprint) = TlsCertificateGenerator.Generate();
             var port = GetFreePort();
@@ -74,7 +74,7 @@ public class LocalSendSendTests
             var sender = CreateSender(root);
             var peer = new LocalSendPeer("localsend:" + fingerprint, "SecureReceiver", "127.0.0.1", (ushort)port, ProtocolTypeV2.Https, fingerprint);
 
-            var result = await sender.SendAsync(peer, sourcePath);
+            var result = await sender.SendAsync(peer, sourcePath, cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.True(result.Success, "HTTPS 发送失败: " + result.Error);
             await AssertFileAsync(receiveDirectory, "secure.txt", "encrypted hello");
@@ -98,7 +98,7 @@ public class LocalSendSendTests
             var receiveDirectory = Path.Combine(root, "received");
             Directory.CreateDirectory(receiveDirectory);
             var sourcePath = Path.Combine(root, "blocked.txt");
-            await File.WriteAllTextAsync(sourcePath, "should not arrive");
+            await File.WriteAllTextAsync(sourcePath, "should not arrive", TestContext.Current.CancellationToken);
 
             var (certPem, keyPem, _) = TlsCertificateGenerator.Generate();
             var port = GetFreePort();
@@ -119,7 +119,7 @@ public class LocalSendSendTests
                 ProtocolTypeV2.Https,
                 "0000000000000000000000000000000000000000000000000000000000000000");
 
-            var result = await sender.SendAsync(peer, sourcePath);
+            var result = await sender.SendAsync(peer, sourcePath, cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.False(result.Success);
             Assert.Contains("指纹", result.Error);
@@ -146,9 +146,7 @@ public class LocalSendSendTests
                 DeviceType = global::LocalSend.Core.Model.DeviceType.Desktop,
                 Token = tls is null ? "http-fingerprint" : fingerprint
             },
-            internalConfig: null,
-            v2Config: new ServerConfigV2(),
-            webSendConfig: null);
+            v2Config: new ServerConfigV2());
     }
 
     private static Task StartAcceptLoop(LocalSendServer server, string receiveDirectory, CancellationToken ct)
@@ -214,9 +212,7 @@ public class LocalSendSendTests
                 DeviceType = global::LocalSend.Core.Model.DeviceType.Mobile,
                 Token = fingerprint
             },
-            internalConfig: null,
-            v2Config: new ServerConfigV2(),
-            webSendConfig: null);
+            v2Config: new ServerConfigV2());
 
         try
         {
@@ -233,7 +229,7 @@ public class LocalSendSendTests
                 NullLoggerFactory.Instance);
 
             var sender = CreateSender(root);
-            var peer = await sender.ProbeAsync("127.0.0.1", port);
+            var peer = await sender.ProbeAsync("127.0.0.1", port, TestContext.Current.CancellationToken);
 
             Assert.NotNull(peer);
             Assert.Equal("ProbeTarget", peer!.Alias);

@@ -126,7 +126,7 @@ public class SubnetScannerTests
         var scanner = new SubnetScanner(probe);
         var progress = new SyncProgress<SubnetScanProgress>();
 
-        var devices = await scanner.ScanAsync("203.0.113.0/30", progress);
+        var devices = await scanner.ScanAsync("203.0.113.0/30", progress, TestContext.Current.CancellationToken);
 
         Assert.Single(devices);
         Assert.Equal("203.0.113.1", devices[0].IpAddress);
@@ -148,7 +148,7 @@ public class SubnetScannerTests
         var scanner = new SubnetScanner(probe);
         var progress = new SyncProgress<SubnetScanProgress>();
 
-        var devices = await scanner.ScanAsync("203.0.113.0/29", progress);
+        var devices = await scanner.ScanAsync("203.0.113.0/29", progress, TestContext.Current.CancellationToken);
 
         Assert.Single(devices);
         Assert.Equal(6, probe.Probed.Count);
@@ -164,7 +164,7 @@ public class SubnetScannerTests
     {
         var scanner = new SubnetScanner(new FakeProbeService());
 
-        await Assert.ThrowsAsync<ArgumentException>(() => scanner.ScanAsync("192.168.1.0/8"));
+        await Assert.ThrowsAsync<ArgumentException>(() => scanner.ScanAsync("192.168.1.0/8", cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]

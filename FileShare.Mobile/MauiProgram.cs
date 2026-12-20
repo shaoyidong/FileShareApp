@@ -153,16 +153,10 @@ public static class MauiProgram
                 : settings.DeviceName;
 
             var manager = new FileShareServiceManager(
+                FileShareServiceManagerOptions.FromSettings(settings),
                 platformDirectoryService,
                 databaseService,
-                deviceName,
-                deviceType,
-                transferPort: settings.TransferPort,
-                discoveryOptions: Core.Network.Discovery.DiscoveryOptions.FromSettings(settings),
-                tlsEnabled: settings.TlsEnabled,
-                loggerFactory: loggerFactory,
-                conflictPolicy: settings.ConflictPolicy,
-                uploadLimitKBps: settings.UploadLimitKBps);
+                loggerFactory);
 
             loggerFactory?.CreateLogger("MauiProgram").LogInformation(
                 "FileShareServiceManager 已创建: 设备名={DeviceName}, 类型={DeviceType}, 端口={Port}, 加密={Tls}, 同名策略={ConflictPolicy}, 限速={Limit}KB/s",

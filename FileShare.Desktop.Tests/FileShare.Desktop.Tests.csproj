@@ -28,6 +28,8 @@
   <ItemGroup>
     <ProjectReference Include="..\FileShare.Desktop\FileShare.Desktop.csproj" />
     <ProjectReference Include="..\FileShare.Core\FileShare.Core.csproj" />
+    <!-- 仅测试项目直接验证 LocalSend.Core 移植层的协议行为；应用项目只通过 FileShare.LocalSend 桥接 -->
+    <ProjectReference Include="..\LocalSend.Core\LocalSend.Core.csproj" />
   </ItemGroup>
 
 </Project>

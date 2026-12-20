@@ -1,4 +1,5 @@
 using System.Text;
+using LocalSend.Core;
 
 namespace LocalSend.Core.Http.Client;
 
@@ -48,7 +49,8 @@ public readonly struct TargetUrl
         }
 
         sb.Append(':').Append(Port)
-          .Append("/api/localsend/")
+          .Append(LocalSendProtocol.ApiPrefix)
+          .Append('/')
           .Append(Version switch
           {
               ApiVersion.V2 => "v2",

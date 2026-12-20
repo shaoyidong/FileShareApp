@@ -77,13 +77,13 @@ public class TlsHandshakeDiagnosticTests
         var decryptionFailed = new IOException(
             "The decryption operation failed, see inner exception.",
             new Win32Exception(unchecked((int)0x80090327)));
-        Assert.True(TcpFileTransferService.IsTlsChannelFailure(decryptionFailed));
+        Assert.True(TlsTransferChannel.IsChannelFailure(decryptionFailed));
 
         var corruptedFrame = new IOException(
             "The read operation failed, see inner exception.",
             new AuthenticationException("Cannot determine the frame size or a corrupted frame was received."));
-        Assert.True(TcpFileTransferService.IsTlsChannelFailure(corruptedFrame));
-        Assert.True(TcpFileTransferService.IsTlsChannelFailure(
+        Assert.True(TlsTransferChannel.IsChannelFailure(corruptedFrame));
+        Assert.True(TlsTransferChannel.IsChannelFailure(
             new AuthenticationException("The remote certificate was rejected by the provided RemoteCertificateValidationCallback.")));
     }
 
@@ -94,7 +94,7 @@ public class TlsHandshakeDiagnosticTests
             "The read operation failed, see inner exception.",
             new SocketException((int)SocketError.ConnectionReset));
 
-        Assert.False(TcpFileTransferService.IsTlsChannelFailure(connectionReset));
-        Assert.False(TcpFileTransferService.IsTlsChannelFailure(null));
+        Assert.False(TlsTransferChannel.IsChannelFailure(connectionReset));
+        Assert.False(TlsTransferChannel.IsChannelFailure(null));
     }
 }

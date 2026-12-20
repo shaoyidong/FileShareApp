@@ -39,11 +39,11 @@ public class ResumeTransferTests
         var sourceDirectory = Path.Combine(_root, "source");
         Directory.CreateDirectory(sourceDirectory);
         var sourcePath = Path.Combine(sourceDirectory, fileName);
-        await File.WriteAllBytesAsync(sourcePath, payload);
+        await File.WriteAllBytesAsync(sourcePath, payload, TestContext.Current.CancellationToken);
 
         // 模拟上次中断：已收到前 128KB
         var partPath = Path.Combine(_root, fileName + ".part");
-        await File.WriteAllBytesAsync(partPath, payload.Take(128 * 1024).ToArray());
+        await File.WriteAllBytesAsync(partPath, payload.Take(128 * 1024).ToArray(), TestContext.Current.CancellationToken);
 
         await using var harness = await TransferHarness.CreateAsync(_directoryService.Object, _root);
 
@@ -53,7 +53,7 @@ public class ResumeTransferTests
 
         var finalPath = Path.Combine(_root, fileName);
         Assert.True(File.Exists(finalPath), "续传后的文件应存在: " + harness.Diagnostics);
-        Assert.Equal(payload, await File.ReadAllBytesAsync(finalPath));
+        Assert.Equal(payload, await File.ReadAllBytesAsync(finalPath, TestContext.Current.CancellationToken));
         Assert.False(File.Exists(partPath), "完成后不应残留 .part");
 
         // 接收端只应收到剩余的一半数据（+少量协议开销）
@@ -70,12 +70,12 @@ public class ResumeTransferTests
         Random.Shared.NextBytes(payload);
 
         var sourcePath = Path.Combine(_root, fileName);
-        await File.WriteAllBytesAsync(sourcePath, payload);
+        await File.WriteAllBytesAsync(sourcePath, payload, TestContext.Current.CancellationToken);
 
         await using var harness = await TransferHarness.CreateAsync(_directoryService.Object, _root);
 
         Assert.True(await harness.SendAsync(sourcePath), harness.Diagnostics);
-        Assert.Equal(payload, await File.ReadAllBytesAsync(Path.Combine(_root, fileName)));
+        Assert.Equal(payload, await File.ReadAllBytesAsync(Path.Combine(_root, fileName), TestContext.Current.CancellationToken));
         Assert.True(harness.ReceiverBytes >= payload.Length);
     }
 

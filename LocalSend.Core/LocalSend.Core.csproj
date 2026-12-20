@@ -14,16 +14,17 @@
       Rust: src/http/state.rs  -> C#: Http/State/
       Rust: src/http/client/   -> C#: Http/Client/
       Rust: src/http/server/   -> C#: Http/Server/
-      Rust: src/webrtc/        -> C#: WebRtc/
+      （上游 src/webrtc/、server/web.rs、internal.rs、http_scan 等 FileShare 未用模块已裁剪，
+        完整映射与同步清单见 docs/LocalSend.Core上游同步映射.md）
 
     依赖选择：
       - BouncyCastle.Cryptography : Ed25519（.NET 10 预览版尚未原生提供；正式版可移除）。
       - System.Security.Cryptography (内置) : RSA-PSS、X.509 证书、SHA-256、PEM。
       - System.Text.Json          : 内置 JSON 序列化（对应 Rust serde_json）。
       - System.Net.Http           : 内置 HttpClient（对应 Rust reqwest）。
-      - HttpListener              : 内置 HTTP 服务器（对应 Rust hyper）。
-      - System.Net.WebSockets     : 内置 WebSocket（对应 Rust tokio-tungstenite）。
+      - TcpListener + SslStream   : 内置 HTTP/mTLS 服务器（对应 Rust hyper / rustls）。
       - System.Threading.Channels : 内置异步通道（对应 Rust tokio::sync::mpsc）。
+      （WebSocket/WebRTC 随未用模块一并裁剪，本库不再依赖。）
   -->
 
   <PropertyGroup>
@@ -39,6 +40,13 @@
     <!-- 启用 AOT/trim 分析器：确保反射式 JSON 序列化不再混入本程序集 -->
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+
+  <!-- 上游来源元数据：与 docs/LocalSend.Core上游同步映射.md 保持同步更新 -->
+  <ItemGroup>
+    <AssemblyMetadata Include="UpstreamRepository" Value="https://github.com/localsend/localsend" />
+    <AssemblyMetadata Include="UpstreamPinnedCommit" Value="c9c3e3fc01fbf96a835838b067a30f51787344bc" />
+    <AssemblyMetadata Include="UpstreamLicense" Value="Apache-2.0" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Remove=".gitignore" />

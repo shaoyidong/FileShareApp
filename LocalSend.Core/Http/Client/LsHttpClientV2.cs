@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
+using LocalSend.Core;
 using LocalSend.Core.Crypto;
 using LocalSend.Core.Http.Dto;
 using LocalSend.Core.Http.DtoV2;
@@ -58,7 +59,7 @@ public sealed class LsHttpClientV2 : IDisposable
         ProtocolType protocol, string ip, ushort port, RegisterDtoV2 payload,
         CancellationToken ct = default)
     {
-        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, "/register").ToString();
+        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathRegister).ToString();
         using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = HttpResponseExtensions.AsJsonContent(payload)
@@ -107,7 +108,7 @@ public sealed class LsHttpClientV2 : IDisposable
         var parameters = pin != null
             ? new List<(string, string)> { ("pin", pin) }
             : new List<(string, string)>();
-        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, "/prepare-upload", parameters).ToString();
+        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathPrepareUpload, parameters).ToString();
 
         using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
@@ -139,7 +140,7 @@ public sealed class LsHttpClientV2 : IDisposable
         string sessionId, string fileId, string token,
         FileContent content, Action<ulong> progress, CancellationToken cancel)
     {
-        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, "/upload",
+        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathUpload,
             new List<(string, string)>
             {
                 ("sessionId", sessionId),
@@ -175,7 +176,7 @@ public sealed class LsHttpClientV2 : IDisposable
         ProtocolType protocol, string ip, ushort port, string sessionId,
         CancellationToken ct = default)
     {
-        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, "/cancel",
+        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathCancel,
             new List<(string, string)> { ("sessionId", sessionId) }).ToString();
         using var res = await _client.PostAsync(url, content: null, ct).ConfigureAwait(false);
     }
@@ -184,7 +185,7 @@ public sealed class LsHttpClientV2 : IDisposable
     public async Task<InfoResponseDtoV2> InfoAsync(
         ProtocolType protocol, string ip, ushort port, CancellationToken ct = default)
     {
-        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, "/info").ToString();
+        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathInfo).ToString();
         using var res = await _client.GetAsync(url, ct).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode)
         {
@@ -205,7 +206,7 @@ public sealed class LsHttpClientV2 : IDisposable
         var parameters = new List<(string, string)>();
         if (sessionId != null) parameters.Add(("sessionId", sessionId));
         if (pin != null) parameters.Add(("pin", pin));
-        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, "/prepare-download", parameters).ToString();
+        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathPrepareDownload, parameters).ToString();
 
         using var res = await _client.PostAsync(url, content: null, ct).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode)
@@ -223,7 +224,7 @@ public sealed class LsHttpClientV2 : IDisposable
         ProtocolType protocol, string ip, ushort port,
         string sessionId, string fileId, CancellationToken ct = default)
     {
-        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, "/download",
+        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathDownload,
             new List<(string, string)>
             {
                 ("sessionId", sessionId),

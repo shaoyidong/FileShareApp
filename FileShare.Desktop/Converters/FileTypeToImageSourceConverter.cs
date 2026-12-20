@@ -1,11 +1,10 @@
 using FileShare.Core.Common;
-using FileShare.Desktop.ViewModels;
+using FileShare.Presentation;
 using System;
 using System.Globalization;
 using System.IO;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using FileShare.Desktop.Assets.Fonts;
 
 namespace FileShare.Desktop.Converters
 {
@@ -59,7 +58,7 @@ namespace FileShare.Desktop.Converters
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            throw new NotImplementedException();
+            throw new NotSupportedException();
         }
 
         /// <summary>只有真正是图片且文件存在时才返回 Bitmap，其余一律 null（Image.Source 不接受字符串）。</summary>

@@ -145,7 +145,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="FileShare.Mobile.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FileShare.Core\FileShare.Core.csproj" />
+    <ProjectReference Include="..\FileShare.Presentation\FileShare.Presentation.csproj" />
     <ProjectReference Include="..\FileShare.LocalSend\FileShare.LocalSend.csproj" />
   </ItemGroup>
 

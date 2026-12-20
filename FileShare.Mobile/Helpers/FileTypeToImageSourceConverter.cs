@@ -1,9 +1,8 @@
 using FileShare.Core.Common;
-using FileShare.Mobile.ViewModels;
+using FileShare.Presentation;
 using System;
 using System.Globalization;
 using System.IO;
-using Fonts;
 
 namespace FileShare.Mobile.Helpers
 {
@@ -55,7 +54,7 @@ namespace FileShare.Mobile.Helpers
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            throw new NotImplementedException();
+            throw new NotSupportedException();
         }
 
         private string GetFileIconKey(string extension)

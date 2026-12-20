@@ -1,5 +1,4 @@
 using System.Globalization;
-using Fonts;
 using DeviceType = FileShare.Core.Models.DeviceType;
 
 namespace FileShare.Mobile.Helpers;

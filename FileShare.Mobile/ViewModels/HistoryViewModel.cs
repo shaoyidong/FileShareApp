@@ -1,9 +1,11 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FileShare.Core.Common;
 using FileShare.Core.Models.Entities;
 using FileShare.Core.Services;
 using FileShare.Mobile.Localization;
 using FileShare.Mobile.Services;
+using FileShare.Presentation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Storage;
@@ -19,15 +21,12 @@ namespace FileShare.Mobile.ViewModels;
 
 public partial class HistoryViewModel : ViewModelBase
 {
-    /// <summary>每页加载条数：配合滚动到底部续载，避免长期使用后一次渲染上万条导致卡顿。</summary>
-    private const int PageSize = 100;
-
     private readonly IFileShareServiceManager _serviceManager;
+    private readonly HistoryPager _historyPager;
     private readonly IAlertService _alertService;
     private readonly INavigation _navigation;
     private readonly IPermissionService _permissionService;
     private readonly ILogger<HistoryViewModel> _logger;
-    private int? _lastLoadedId;
     private bool _hasMore;
     private bool _isBusy;
 
@@ -123,20 +122,21 @@ public partial class HistoryViewModel : ViewModelBase
     public HistoryViewModel(IFileShareServiceManager serviceManager, IAlertService alertService, INavigation navigation,IPermissionService permissionService, ILoggerFactory loggerFactory)
     {
         _serviceManager = serviceManager;
+        _historyPager = new HistoryPager(serviceManager);
         _alertService = alertService;
         _navigation = navigation;
         _permissionService = permissionService;
         _logger = loggerFactory.CreateLogger<HistoryViewModel>();
         _receiveHistory = new ObservableCollection<HistoryItemViewModel>();
 
-        BackCommand = new RelayCommand(Back);
-        RefreshCommand = new RelayCommand(async () => await LoadHistoryAsync());
-        DeleteHistoryCommand = new RelayCommand(async () => await DeleteHistoryAsync());
-        OpenFileCommand = new RelayCommand<HistoryItemViewModel>(OpenFile);
-        ShowFileInfoCommand = new RelayCommand<HistoryItemViewModel>(ShowFileInfo);
-        DeleteSingleHistoryCommand = new RelayCommand<HistoryItemViewModel>(async (history) => await DeleteSingleHistoryAsync(history));
-        ShowOperationContextMenuCommand = new RelayCommand<HistoryItemViewModel>(async (history) => await ShowOperationContextMenu(history));
-        CopyMessageCommand = new RelayCommand<HistoryItemViewModel>(async (history) => await CopyMessageAsync(history));
+        BackCommand = new AsyncRelayCommand(Back);
+        RefreshCommand = new AsyncRelayCommand(async () => await LoadHistoryAsync());
+        DeleteHistoryCommand = new AsyncRelayCommand(async () => await DeleteHistoryAsync());
+        OpenFileCommand = new AsyncRelayCommand<HistoryItemViewModel>(OpenFile);
+        ShowFileInfoCommand = new AsyncRelayCommand<HistoryItemViewModel>(ShowFileInfo);
+        DeleteSingleHistoryCommand = new AsyncRelayCommand<HistoryItemViewModel>(async (history) => await DeleteSingleHistoryAsync(history));
+        ShowOperationContextMenuCommand = new AsyncRelayCommand<HistoryItemViewModel>(async (history) => await ShowOperationContextMenu(history));
+        CopyMessageCommand = new AsyncRelayCommand<HistoryItemViewModel>(async (history) => await CopyMessageAsync(history));
         LoadMoreCommand = new RelayCommand(() => _ = LoadMoreAsync());
         //_ = LoadHistoryAsync();
     }
@@ -156,16 +156,13 @@ public partial class HistoryViewModel : ViewModelBase
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            var page = await _serviceManager.GetReceiveHistoryPageAsync(PageSize, null, null);
-            TotalCount = await _serviceManager.CountReceiveHistoryAsync(null);
-
-            _lastLoadedId = page.Count > 0 ? page[^1].Id : null;
-            HasMore = page.Count > 0 && page.Count < TotalCount;
+            var items = await _historyPager.LoadFirstPageAsync(null);
+            TotalCount = _historyPager.TotalCount;
+            HasMore = _historyPager.HasMore;
 
             // 一次性替换集合：逐条 Add 会产生 N 次集合变更通知，首次进入时明显卡顿
-            ReceiveHistory = new ObservableCollection<HistoryItemViewModel>(
-                page.Select(HistoryItemViewModel.FromEntity));
-            _logger.LogInformation("加载历史记录成功，本页 {Count} 条，共 {Total} 条", page.Count, TotalCount);
+            ReceiveHistory = new ObservableCollection<HistoryItemViewModel>(items);
+            _logger.LogInformation("加载历史记录成功，本页 {Count} 条，共 {Total} 条", items.Count, TotalCount);
         }
         catch (Exception ex)
         {
@@ -203,18 +200,14 @@ public partial class HistoryViewModel : ViewModelBase
         _isBusy = true;
         try
         {
-            var page = await _serviceManager.GetReceiveHistoryPageAsync(PageSize, _lastLoadedId, null);
-            if (page.Count > 0)
+            var items = await _historyPager.LoadNextPageAsync(null);
+            foreach (var item in items)
             {
-                foreach (var entity in page)
-                {
-                    ReceiveHistory.Add(HistoryItemViewModel.FromEntity(entity));
-                }
-
-                _lastLoadedId = page[^1].Id;
+                ReceiveHistory.Add(item);
             }
 
-            HasMore = ReceiveHistory.Count < TotalCount;
+            TotalCount = _historyPager.TotalCount;
+            HasMore = _historyPager.HasMore;
         }
         catch (Exception ex)
         {
@@ -227,7 +220,7 @@ public partial class HistoryViewModel : ViewModelBase
         }
     }
 
-    private async void Back()
+    private async Task Back()
     {
         await _navigation.PopAsync();
     }
@@ -242,9 +235,9 @@ public partial class HistoryViewModel : ViewModelBase
             {
                 await _serviceManager.ClearReceiveHistoryAsync();
                 ReceiveHistory.Clear();
-                TotalCount = 0;
-                HasMore = false;
-                _lastLoadedId = null;
+                _historyPager.NotifyCleared();
+                TotalCount = _historyPager.TotalCount;
+                HasMore = _historyPager.HasMore;
                 await _alertService.DisplayToastAsync(L.Get("历史记录已清空"));
                 _logger.LogInformation("历史记录已清空");
             }
@@ -256,7 +249,7 @@ public partial class HistoryViewModel : ViewModelBase
         }
     }
 
-    private async void OpenFile(HistoryItemViewModel? history)
+    private async Task OpenFile(HistoryItemViewModel? history)
     {
         if (history == null)
         {
@@ -314,8 +307,9 @@ public partial class HistoryViewModel : ViewModelBase
         {
             await _serviceManager.DeleteSingleReceiveHistoryAsync(history.Id);
             ReceiveHistory.Remove(history);
-            TotalCount = Math.Max(0, TotalCount - 1);
-            HasMore = ReceiveHistory.Count < TotalCount;
+            _historyPager.NotifyItemDeleted();
+            TotalCount = _historyPager.TotalCount;
+            HasMore = _historyPager.HasMore;
             await _alertService.DisplayToastAsync(L.Get("历史记录已删除"));
             _logger.LogInformation("删除历史记录成功: {FileName}", history.FileName);
         }
@@ -339,10 +333,10 @@ public partial class HistoryViewModel : ViewModelBase
         switch (str)
         {
             case var _ when str == openFile:
-                OpenFile(history);
+                SafeFireAndForget.Run(() => OpenFile(history));
                 break;
             case var _ when str == showInfo:
-                ShowFileInfo(history);
+                SafeFireAndForget.Run(() => ShowFileInfo(history));
                 break;
             case var _ when str == deleteRecord:
                 await DeleteSingleHistoryAsync(history);
@@ -370,7 +364,7 @@ public partial class HistoryViewModel : ViewModelBase
         }
     }
 
-    private async void ShowFileInfo(HistoryItemViewModel? history)
+    private async Task ShowFileInfo(HistoryItemViewModel? history)
     {
         if (history == null)
             return;
@@ -378,7 +372,7 @@ public partial class HistoryViewModel : ViewModelBase
         StringBuilder sb = new StringBuilder();
         sb.AppendLine(L.F("文件名:\t{0}", history.FileName));
         sb.AppendLine(L.F("路径:\t{0}", history.SavePath));
-        sb.AppendLine(L.F("大小:\t{0}", FormatFileSize(history.FileSize)));
+        sb.AppendLine(L.F("大小:\t{0}", FileSizeFormatter.Format(history.FileSize)));
         sb.AppendLine(L.F("发送者:\t{0}", history.SenderDeviceName ?? string.Empty));
         sb.AppendLine(L.F("时间:\t{0}", history.CreatedAtLocal.ToString("yyyy/MM/dd HH:mm")));
         if (history.IsMessage)
@@ -392,18 +386,4 @@ public partial class HistoryViewModel : ViewModelBase
             L.Get("关闭"));
     }
 
-    private string FormatFileSize(long size)
-    {
-        string[] suffixes = { "B", "KB", "MB", "GB", "TB" };
-        int index = 0;
-        double sizeDouble = size;
-
-        while (sizeDouble >= 1024 && index < suffixes.Length - 1)
-        {
-            sizeDouble /= 1024;
-            index++;
-        }
-
-        return $"{sizeDouble:F1}{suffixes[index]}";
-    }
 }

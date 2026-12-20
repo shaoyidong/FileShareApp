@@ -1,4 +1,4 @@
-﻿using FileShare.Core.Models;
+using FileShare.Core.Models;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,7 +21,7 @@ namespace FileShare.Mobile.Helpers
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            throw new NotImplementedException();
+            throw new NotSupportedException();
         }
 
         private string FormatFileSize(long size)

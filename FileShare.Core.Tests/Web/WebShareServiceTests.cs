@@ -45,7 +45,7 @@ public class WebShareServiceTests
             using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
 
             // 1) 首页能拿到 HTML
-            var page = await http.GetStringAsync("/");
+            var page = await http.GetStringAsync("/", TestContext.Current.CancellationToken);
             Assert.Contains("FileShare", page);
             Assert.Contains("upload", page);
 
@@ -56,7 +56,7 @@ public class WebShareServiceTests
             })
             {
                 wrong.Headers.Add("X-Pin", "000000");
-                using var response = await http.SendAsync(wrong);
+                using var response = await http.SendAsync(wrong, TestContext.Current.CancellationToken);
                 Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
             }
 
@@ -69,13 +69,13 @@ public class WebShareServiceTests
             })
             {
                 right.Headers.Add("X-Pin", pin);
-                using var response = await http.SendAsync(right);
+                using var response = await http.SendAsync(right, TestContext.Current.CancellationToken);
                 Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
             }
 
             var savedPath = Path.Combine(saveDirectory, "笔记.txt");
             Assert.True(File.Exists(savedPath), "上传的文件应落盘");
-            Assert.Equal("你好，网页分享", await File.ReadAllTextAsync(savedPath));
+            Assert.Equal("你好，网页分享", await File.ReadAllTextAsync(savedPath, TestContext.Current.CancellationToken));
             Assert.Contains(savedPath, received);
 
             // 4) 同名文件自动重命名，不覆盖
@@ -85,12 +85,12 @@ public class WebShareServiceTests
             })
             {
                 again.Headers.Add("X-Pin", pin);
-                using var response = await http.SendAsync(again);
+                using var response = await http.SendAsync(again, TestContext.Current.CancellationToken);
                 Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
             }
 
             Assert.True(File.Exists(Path.Combine(saveDirectory, "笔记 (1).txt")) || Directory.GetFiles(saveDirectory, "笔记*.txt").Length >= 2);
-            Assert.Equal("你好，网页分享", await File.ReadAllTextAsync(savedPath));
+            Assert.Equal("你好，网页分享", await File.ReadAllTextAsync(savedPath, TestContext.Current.CancellationToken));
 
             // 5) 目录穿越文件名被清洗
             using (var escape = new HttpRequestMessage(HttpMethod.Post, "/upload?name=" + Uri.EscapeDataString("../evil.txt"))
@@ -99,7 +99,7 @@ public class WebShareServiceTests
             })
             {
                 escape.Headers.Add("X-Pin", pin);
-                using var response = await http.SendAsync(escape);
+                using var response = await http.SendAsync(escape, TestContext.Current.CancellationToken);
                 Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
             }
 

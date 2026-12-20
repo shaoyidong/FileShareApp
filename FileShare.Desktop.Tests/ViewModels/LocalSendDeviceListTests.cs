@@ -4,7 +4,6 @@ using FileShare.Desktop.Services;
 using CommunityToolkit.Mvvm.Messaging;
 using FileShare.LocalSend;
 using FileShare.Desktop.ViewModels;
-using LocalSend.Core.Http.DtoV2;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using System.Threading;
@@ -50,13 +49,13 @@ public class LocalSendDeviceListTests
             null,
             host.Object);
 
-        var peer = new LocalSendPeer(
-            DeviceId: "localsend:abc",
-            Alias: "Phone",
-            IpAddress: "192.168.1.20",
-            Port: 53317,
-            Protocol: ProtocolTypeV2.Http,
-            Fingerprint: "abc");
+        var peer = LocalSendPeer.Create(
+            deviceId: "localsend:abc",
+            alias: "Phone",
+            ipAddress: "192.168.1.20",
+            port: 53317,
+            usesHttps: false,
+            fingerprint: "abc");
 
         // 触发发现事件（模拟组播发现）
         host.Raise(h => h.PeerDiscovered += null, peer);

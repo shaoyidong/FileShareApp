@@ -16,7 +16,7 @@ public partial class AppListPage : ContentPage
         BindingContext = viewModel;
     }
 
-    protected override async void OnHandlerChanged()
+    protected override void OnHandlerChanged()
     {
         base.OnHandlerChanged();
 

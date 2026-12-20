@@ -54,10 +54,10 @@ public class TlsCertificateLoaderTests
 
             await ssl.WriteAsync(new byte[] { 42 });
             await ssl.FlushAsync();
-        });
+        }, TestContext.Current.CancellationToken);
 
         using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, port);
+        await client.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
 
         string? seenServerFingerprint = null;
         await using var clientSsl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false,
@@ -80,7 +80,7 @@ public class TlsCertificateLoaderTests
                 ClientCertificates = new X509CertificateCollection { clientCertificate },
                 EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck
-            });
+            }, TestContext.Current.CancellationToken);
         }
         catch (Exception clientEx)
         {
@@ -99,7 +99,7 @@ public class TlsCertificateLoaderTests
         }
 
         var buffer = new byte[1];
-        var read = await clientSsl.ReadAsync(buffer);
+        var read = await clientSsl.ReadAsync(buffer, TestContext.Current.CancellationToken);
         try
         {
             await serverTask;

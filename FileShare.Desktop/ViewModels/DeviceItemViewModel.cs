@@ -1,6 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FileShare.Core.Models;
-using FileShare.Desktop.Assets.Fonts;
+using FileShare.Presentation;
 using Shyd.Prism.Localization;
 
 using Shyd.Prism.Mvvm;

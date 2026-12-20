@@ -2,7 +2,6 @@ using FileShare.Core.Models;
 using FileShare.Core.Models.Entities;
 using FileShare.Core.Services;
 using FileShare.LocalSend;
-using LocalSend.Core.Http.DtoV2;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using System.Net;
@@ -96,36 +95,22 @@ public class LocalSendMessageHistoryTests
         });
     }
 
-    /// <summary>写库抛异常时不得外抛、不得改变已成功的发送结果（异常不外抛 + 留日志）。</summary>
+    /// <summary>写库抛异常时不得外抛（异常不外抛 + 留日志），发送流程不受影响。</summary>
     [Fact]
     public async Task HistoryWriteFailure_DoesNotBreakSuccessfulSend()
     {
-        var settings = new Mock<IAppSettingsService>();
-        settings.SetupGet(s => s.Current).Returns(new AppSettings { DeviceName = "TestPC" });
         var database = new Mock<IDatabaseService>();
         database.Setup(d => d.AddSingleReceiveHistoryAsync(It.IsAny<ReceiveHistoryEntity>()))
             .ThrowsAsync(new InvalidOperationException("db locked"));
+        var recorder = new LocalSendHistoryRecorder(
+            database.Object, () => "TestPC", NullLogger.Instance);
 
-        using var host = new LocalSendInteropHost(
-            settings.Object, new Mock<IPlatformDirectoryService>().Object,
-            database.Object, NullLoggerFactory.Instance);
+        var peer = LocalSendPeer.Create("localsend:phone", "Phone", "127.0.0.1",
+            53317, usesHttps: false, string.Empty);
 
-        var method = typeof(LocalSendInteropHost).GetMethod(
-            "RecordMessageSendHistoryAsync", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
-        var peer = new LocalSendPeer("localsend:phone", "Phone", "127.0.0.1",
-            (ushort)53317, ProtocolTypeV2.Http, string.Empty);
-
-        var task = (Task)method!.Invoke(host, new object?[]
-        {
-            "文本消息",
-            peer,
-            TransferStatus.Completed,
-            (string?)null
-        })!;
-
-        await task; // 写库抛异常也不应外传（不抛异常即为通过）
+        // 写库抛异常也不应外传（不抛异常即为通过）
+        await recorder.RecordMessageSendAsync("文本消息", peer, TransferStatus.Completed, null);
+        await recorder.RecordFileSendAsync("/tmp/not-exist.bin", peer, TransferStatus.Failed, "err");
     }
 
     public enum PeerReply
@@ -173,8 +158,8 @@ public class LocalSendMessageHistoryTests
             Assert.NotNull(field);
             field!.SetValue(host, sender);
 
-            var peer = new LocalSendPeer("localsend:phone", "Phone", "127.0.0.1",
-                (ushort)port, ProtocolTypeV2.Http, string.Empty);
+            var peer = LocalSendPeer.Create("localsend:phone", "Phone", "127.0.0.1",
+                port, usesHttps: false, string.Empty);
 
             await assertions(host, peer, captured, root);
         }

@@ -22,7 +22,6 @@ namespace LocalSend.Core.Http.Server.V3;
 public sealed class V3Routes
 {
     private readonly Func<ClientInfo> _getInfo;
-    private readonly Func<bool> _hasWeb;
 
     /// <summary>从远端收到的 nonce（按设备标识索引）。</summary>
     public LruCache ReceivedNonceMap { get; } = new(200);
@@ -33,10 +32,9 @@ public sealed class V3Routes
     public SemaphoreSlim ReceivedLock { get; } = new(1, 1);
     public SemaphoreSlim GeneratedLock { get; } = new(1, 1);
 
-    public V3Routes(Func<ClientInfo> getInfo, Func<bool> hasWeb)
+    public V3Routes(Func<ClientInfo> getInfo)
     {
         _getInfo = getInfo;
-        _hasWeb = hasWeb;
     }
 
     /// <summary>处理 <c>POST /api/localsend/v3/nonce</c>。</summary>
@@ -90,7 +88,7 @@ public sealed class V3Routes
             DeviceModel = info.DeviceModel,
             DeviceType = info.DeviceType,
             Token = info.Token,
-            HasWebInterface = _hasWeb()
+            HasWebInterface = false
         };
         return new JsonResponse(HttpStatusCode.OK, LsJson.SerializeToUtf8Bytes(response));
     }

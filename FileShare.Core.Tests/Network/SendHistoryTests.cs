@@ -60,14 +60,16 @@ public class SendHistoryTests
         var counter = new Counter();
         var database = CreateDatabase(counter);
         var sourcePath = Path.Combine(tempDir, "photo.jpg");
-        await File.WriteAllTextAsync(sourcePath, "fake image bytes");
+        await File.WriteAllTextAsync(sourcePath, "fake image bytes", TestContext.Current.CancellationToken);
 
         var manager = new FileShareServiceManager(
-            CreateDirectoryService(tempDir).Object, database.Object, "TestSender", DeviceType.Desktop);
+            new FileShareServiceManagerOptions { DeviceName = "TestSender", DeviceType = DeviceType.Desktop },
+            CreateDirectoryService(tempDir).Object,
+            database.Object);
 
         try
         {
-            var ok = await manager.SendSingleAsync(sourcePath, DeadTarget(deadPort));
+            var ok = await manager.SendSingleAsync(sourcePath, DeadTarget(deadPort), cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.False(ok, "对端不存在，发送应失败");
             await WaitUntilAsync(() => counter.Value > 0, TimeSpan.FromSeconds(10));
@@ -96,10 +98,12 @@ public class SendHistoryTests
         var counter = new Counter();
         var database = CreateDatabase(counter);
         var sourcePath = Path.Combine(tempDir, "doc.txt");
-        await File.WriteAllTextAsync(sourcePath, "hello");
+        await File.WriteAllTextAsync(sourcePath, "hello", TestContext.Current.CancellationToken);
 
         var manager = new FileShareServiceManager(
-            CreateDirectoryService(tempDir).Object, database.Object, "TestSender", DeviceType.Desktop);
+            new FileShareServiceManagerOptions { DeviceName = "TestSender", DeviceType = DeviceType.Desktop },
+            CreateDirectoryService(tempDir).Object,
+            database.Object);
 
         // 假对端：接受连接但不回任何响应，把发送端挂在「等待确认」阶段。
         // 队列取消令牌尚未传入底层发送（遗留问题），此场景依赖发送端自身的请求超时，
@@ -112,11 +116,11 @@ public class SendHistoryTests
         try
         {
             using var queue = new TransferQueueControl();
-            var sendTask = manager.SendSingleAsync(sourcePath, DeadTarget(port), null, queue);
-            await Task.Delay(300); // 等连接建立、请求发出
+            var sendTask = manager.SendSingleAsync(sourcePath, DeadTarget(port), null, queue, TestContext.Current.CancellationToken);
+            await Task.Delay(300, TestContext.Current.CancellationToken); // 等连接建立、请求发出
             queue.Cancel();        // 传输中取消
 
-            var ok = await sendTask.WaitAsync(TimeSpan.FromSeconds(15));
+            var ok = await sendTask.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             Assert.False(ok);
         }
         finally

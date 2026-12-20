@@ -10,7 +10,7 @@ namespace FileShare.Core.Network.Discovery;
 /// <item>设备处于不同子网（广播/组播过不去），但三层路由可达 —— 直接给 IP 即可；</item>
 /// <item>对端防火墙拦截了入站 UDP 广播，但服务端口仍然对 TCP 开放 —— 退化为 TCP 探活。</item>
 /// </list>
-/// <para>UDP 探测伪装成一次普通的发现问答（与 <c>UdpBroadcastDiscoveryService</c> 使用同一报文格式），
+/// <para>UDP 探测伪装成一次普通的发现问答（与 <c>UdpDiscoveryService</c> 使用同一报文格式），
 /// 因此对端无需任何改动即可应答；TCP 探活仅用于确认端口存活，此时拿不到设备身份，
 /// 会返回一个以 IP 命名的占位设备，仍然可以直接发送文件。</para>
 /// </summary>

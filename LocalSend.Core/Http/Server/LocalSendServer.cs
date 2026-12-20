@@ -13,9 +13,7 @@ using System.Text.Json;
 using LocalSend.Core.Http.Server.Common;
 using LocalSend.Core.Http.Server.V2;
 using LocalSend.Core.Http.Server.V3;
-using LocalSend.Core.Http.Server.Web;
 using LocalSend.Core.Http.State;
-using LocalSend.Core.Json;
 
 namespace LocalSend.Core.Http.Server;
 
@@ -37,8 +35,6 @@ public sealed class LocalSendServer : IDisposable
     private readonly AppState _state;
     private readonly V2Routes? _v2Routes;
     private readonly V3Routes _v3Routes;
-    private readonly WebRoutes? _webRoutes;
-    private readonly InternalRoutes? _internalRoutes;
 
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -47,17 +43,13 @@ public sealed class LocalSendServer : IDisposable
         ushort port,
         TlsConfig? tlsConfig,
         ClientInfo info,
-        InternalConfig? internalConfig = null,
-        ServerConfigV2? v2Config = null,
-        WebSendConfig? webSendConfig = null)
+        ServerConfigV2? v2Config = null)
     {
         _port = port;
         _tls = tlsConfig;
-        _state = new AppState(info, internalConfig, v2Config, webSendConfig);
-        _v2Routes = _state.V2 != null ? new V2Routes(_state.V2, () => _state.SnapshotInfo(), () => _state.Web != null) : null;
+        _state = new AppState(info, v2Config);
+        _v2Routes = _state.V2 != null ? new V2Routes(_state.V2, () => _state.SnapshotInfo()) : null;
         _v3Routes = _state.V3;
-        _webRoutes = _state.Web != null ? new WebRoutes(_state.Web, () => _state.SnapshotInfo()) : null;
-        _internalRoutes = _state.Internal != null ? new InternalRoutes(_state.Internal) : null;
     }
 
     /// <summary>
@@ -111,7 +103,7 @@ public sealed class LocalSendServer : IDisposable
         }
         finally
         {
-            try { _listener.Stop(); } catch { }
+            try { _listener.Stop(); } catch (Exception ex) { LsLog.Trace($"    [服务器] 停止监听失败: {ex.Message}"); }
         }
     }
 
@@ -121,7 +113,7 @@ public sealed class LocalSendServer : IDisposable
         _cts?.Cancel();
         if (_listener != null)
         {
-            try { _listener.Stop(); } catch { }
+            try { _listener.Stop(); } catch (Exception ex) { LsLog.Trace($"    [服务器] 停止监听失败: {ex.Message}"); }
         }
         await Task.CompletedTask;
     }
@@ -433,43 +425,21 @@ public sealed class LocalSendServer : IDisposable
 
         var headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
 
-        switch (response)
+        var sb2 = new StringBuilder();
+        if (response.Body != null && response.Body.Length > 0)
         {
-            case StreamResponse sr:
-                {
-                    var sb2 = new StringBuilder();
-                    if (sr.ContentLength.HasValue)
-                        sb2.Append($"Content-Length: {sr.ContentLength.Value}\r\n");
-                    if (sr.ContentDisposition != null)
-                        sb2.Append($"Content-Disposition: {sr.ContentDisposition}\r\n");
-                    sb2.Append("Connection: close\r\n\r\n");
-
-                    await stream.WriteAsync(headerBytes, ct);
-                    await stream.WriteAsync(Encoding.ASCII.GetBytes(sb2.ToString()), ct);
-                    await sr.Stream.CopyToAsync(stream, ct);
-                    sr.Stream.Dispose();
-                    break;
-                }
-            default:
-                {
-                    var sb2 = new StringBuilder();
-                    if (response.Body != null && response.Body.Length > 0)
-                    {
-                        sb2.Append($"Content-Length: {response.Body.Length}\r\n");
-                        sb2.Append("Connection: close\r\n\r\n");
-                        await stream.WriteAsync(headerBytes, ct);
-                        await stream.WriteAsync(Encoding.ASCII.GetBytes(sb2.ToString()), ct);
-                        await stream.WriteAsync(response.Body, ct);
-                    }
-                    else
-                    {
-                        sb2.Append("Content-Length: 0\r\n");
-                        sb2.Append("Connection: close\r\n\r\n");
-                        await stream.WriteAsync(headerBytes, ct);
-                        await stream.WriteAsync(Encoding.ASCII.GetBytes(sb2.ToString()), ct);
-                    }
-                    break;
-                }
+            sb2.Append($"Content-Length: {response.Body.Length}\r\n");
+            sb2.Append("Connection: close\r\n\r\n");
+            await stream.WriteAsync(headerBytes, ct);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(sb2.ToString()), ct);
+            await stream.WriteAsync(response.Body, ct);
+        }
+        else
+        {
+            sb2.Append("Content-Length: 0\r\n");
+            sb2.Append("Connection: close\r\n\r\n");
+            await stream.WriteAsync(headerBytes, ct);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(sb2.ToString()), ct);
         }
     }
 
@@ -487,68 +457,37 @@ public sealed class LocalSendServer : IDisposable
         RequestClientInfo clientInfo,
         CancellationToken ct)
     {
-        if (method == "GET" && path == "/")
-        {
-            return WebIndex();
-        }
-        if (method == "GET" && path == "/main.js")
-        {
-            return WebMainJs();
-        }
-        if (method == "GET" && path == "/i18n.json")
-        {
-            return WebI18n();
-        }
-
-        if (method == "POST" && path == "/api/localsend/v2/prepare-download")
-        {
-            if (_webRoutes == null) return NotFound();
-            headers.TryGetValue("User-Agent", out var ua);
-            return await _webRoutes.PrepareDownloadAsync(query, ua, clientInfo, ct).ConfigureAwait(false);
-        }
-        if (method == "GET" && path == "/api/localsend/v2/download")
-        {
-            if (_webRoutes == null) return NotFound();
-            return await _webRoutes.DownloadAsync(query, clientInfo, ct).ConfigureAwait(false);
-        }
-
-        if (method == "POST" && path == "/api/localsend/v2/register")
+        if (method == "POST" && path == LocalSendProtocol.V2Register)
         {
             if (_v2Routes == null) return NotFound();
             return await _v2Routes.RegisterAsync(body, clientInfo, ct).ConfigureAwait(false);
         }
-        if (method == "GET" && path == "/api/localsend/v2/info")
+        if (method == "GET" && path == LocalSendProtocol.V2Info)
         {
             if (_v2Routes == null) return NotFound();
             return await _v2Routes.InfoAsync(ct).ConfigureAwait(false);
         }
-        if (method == "POST" && path == "/api/localsend/v2/prepare-upload")
+        if (method == "POST" && path == LocalSendProtocol.V2PrepareUpload)
         {
             if (_v2Routes == null) return NotFound();
             return await _v2Routes.PrepareUploadAsync(body, query, clientInfo, ct).ConfigureAwait(false);
         }
-        if (method == "POST" && path == "/api/localsend/v2/upload")
+        if (method == "POST" && path == LocalSendProtocol.V2Upload)
         {
             if (_v2Routes == null) return NotFound();
             return await _v2Routes.UploadAsync(body, query, clientInfo, ct).ConfigureAwait(false);
         }
-        if (method == "POST" && path == "/api/localsend/v2/cancel")
+        if (method == "POST" && path == LocalSendProtocol.V2Cancel)
         {
             if (_v2Routes == null) return NotFound();
             return await _v2Routes.CancelAsync(query, clientInfo, ct).ConfigureAwait(false);
         }
 
-        if (method == "POST" && path == "/api/localsend/v2/show")
-        {
-            if (_internalRoutes == null) return NotFound();
-            return await _internalRoutes.ShowAsync(body, query, ct).ConfigureAwait(false);
-        }
-
-        if (method == "POST" && path == "/api/localsend/v3/nonce")
+        if (method == "POST" && path == LocalSendProtocol.V3Nonce)
         {
             return await _v3Routes.NonceExchangeAsync(body, clientInfo, ct).ConfigureAwait(false);
         }
-        if (method == "POST" && path == "/api/localsend/v3/register")
+        if (method == "POST" && path == LocalSendProtocol.V3Register)
         {
             return await _v3Routes.RegisterAsync(body, clientInfo, ct).ConfigureAwait(false);
         }
@@ -557,37 +496,6 @@ public sealed class LocalSendServer : IDisposable
     }
 
     private static IHttpResponse NotFound() => new EmptyResponse(HttpStatusCode.NotFound);
-
-    /// <summary>Web 首页，对应 Rust 端 <c>web::index</c>。</summary>
-    private IHttpResponse WebIndex()
-    {
-        if (_state.Web == null)
-        {
-            return new EmptyResponse(HttpStatusCode.Forbidden);
-        }
-        return new TextResponse("text/html; charset=utf-8", WebAssets.IndexHtml);
-    }
-
-    /// <summary>Web 主 JS，对应 Rust 端 <c>web::main_js</c>。</summary>
-    private IHttpResponse WebMainJs()
-    {
-        if (_state.Web == null)
-        {
-            return new EmptyResponse(HttpStatusCode.Forbidden);
-        }
-        return new TextResponse("text/javascript; charset=utf-8", WebAssets.MainJs);
-    }
-
-    /// <summary>Web i18n 文案，对应 Rust 端 <c>web::i18n</c>。</summary>
-    private IHttpResponse WebI18n()
-    {
-        if (_state.Web == null)
-        {
-            return new EmptyResponse(HttpStatusCode.Forbidden);
-        }
-        var bytes = LsJson.SerializeToUtf8Bytes(_state.Web.I18n);
-        return new BytesResponse("application/json", bytes);
-    }
 }
 
 /// <summary>纯文本响应。</summary>

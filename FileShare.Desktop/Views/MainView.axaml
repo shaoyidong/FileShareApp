@@ -5,8 +5,9 @@
     xmlns:loc="using:Shyd.Prism.Localization"
     xmlns:converters="using:FileShare.Desktop.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:fonts="using:FileShare.Desktop.Assets.Fonts"
+    xmlns:fonts="using:FileShare.Presentation"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pres="using:FileShare.Presentation"
     xmlns:vm="using:FileShare.Desktop.ViewModels"
     d:DesignHeight="600"
     d:DesignWidth="960"
@@ -309,7 +310,7 @@
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:FileTransferViewModel">
+                                <DataTemplate x:DataType="pres:FileTransferViewModel">
                                     <Border Padding="8" Classes="card">
                                         <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                                             <Grid ColumnDefinitions="Auto,*,Auto">

@@ -1,6 +1,7 @@
 using FileShare.Core.Models;
 using FileShare.Core.Models.Entities;
 using FileShare.Desktop.ViewModels;
+using FileShare.Presentation;
 
 namespace FileShare.Desktop.Tests.ViewModels;
 

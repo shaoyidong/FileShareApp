@@ -1,168 +1,510 @@
+using FileShare.Core.Crypto;
 using FileShare.Core.Models;
+using FileShare.Core.Models.Entities;
 using FileShare.Core.Network;
+using FileShare.Core.Network.Discovery;
 using FileShare.Core.Services;
 using Moq;
 
 namespace FileShare.Core.Tests.Services;
 
 /// <summary>
-/// 测试 FileShareServiceManager 类的功能
-/// 这个类是一个管理类，整合了设备发现和文件传输功能
+/// 测试 FileShareServiceManager 的编排逻辑。
+/// <para>
+/// 通过 <see cref="FileShareServiceDependencies"/> 注入替身协作者，
+/// 验证事件转发、历史落库、探测/扫描结果合并与命令委托，不绑定真实端口。
+/// </para>
 /// </summary>
 public class FileShareServiceManagerTests
 {
-    private readonly Mock<IPlatformDirectoryService> _mockDirectoryService;
-    private readonly Mock<IDatabaseService> _mockDatabaseService;
+    private const string LocalDeviceId = "local-device-id";
+
+    private readonly Mock<IPlatformDirectoryService> _directoryService = new();
+    private readonly Mock<IDatabaseService> _databaseService = new();
+    private readonly FakeDiscoveryCoordinator _discovery = new();
+    private readonly FakeFileTransferService _transfer = new();
+    private readonly FakeProbeService _probe = new();
+    private readonly FakeSubnetScanner _scanner = new();
+
     public FileShareServiceManagerTests()
     {
-        _mockDirectoryService = new Mock<IPlatformDirectoryService>();
-        _mockDatabaseService = new Mock<IDatabaseService>();
-        _mockDatabaseService.Setup(db => db.GetOrCreateDeviceId()).Returns(Guid.NewGuid().ToString());
+        _databaseService.Setup(db => db.GetOrCreateDeviceId()).Returns(LocalDeviceId);
+        _databaseService
+            .Setup(db => db.AddSingleReceiveHistoryAsync(It.IsAny<ReceiveHistoryEntity>()))
+            .ReturnsAsync(true);
     }
-    /// <summary>
-    /// 测试构造函数是否正确初始化所有依赖项
-    /// </summary>
-    [Fact]
-    public void Constructor_InitializesServicesCorrectly()
+
+    private FileShareServiceManager CreateManager(
+        string deviceName = "Test Device",
+        DeviceType deviceType = DeviceType.Desktop,
+        int transferPort = AppSettings.DefaultTransferPort,
+        bool tlsEnabled = false)
     {
-        // Arrange: 准备测试数据
-        var deviceName = "Test Device";
-        var deviceType = DeviceType.Desktop;
-        
-        // Act: 创建 FileShareServiceManager 实例
-        var manager = new FileShareServiceManager(_mockDirectoryService.Object, _mockDatabaseService.Object, deviceName, deviceType);
-        
-        // Assert: 验证实例是否创建成功
-        Assert.NotNull(manager);
+        var options = new FileShareServiceManagerOptions
+        {
+            DeviceName = deviceName,
+            DeviceType = deviceType,
+            TransferPort = transferPort,
+            TlsEnabled = tlsEnabled
+        };
+
+        var dependencies = new FileShareServiceDependencies
+        {
+            Discovery = _discovery,
+            FileTransfer = _transfer,
+            Probe = _probe,
+            SubnetScanner = _scanner
+        };
+
+        return new FileShareServiceManager(options, _directoryService.Object, _databaseService.Object, dependencies: dependencies);
     }
-    
-    /// <summary>
-    /// 测试 GetLocalDeviceInfo 方法是否返回正确的本地设备信息
-    /// </summary>
+
     [Fact]
-    public void GetLocalDeviceInfo_ReturnsCorrectDeviceInfo()
+    public void Constructor_InitializesLocalDeviceInfoFromOptions()
     {
-        // Arrange: 准备测试数据
-        var deviceName = "Test Device";
-        var deviceType = DeviceType.Desktop;
-        
-        // Act: 创建实例并获取本地设备信息
-        var manager = new FileShareServiceManager(_mockDirectoryService.Object, _mockDatabaseService.Object, deviceName, deviceType);
-        var localDevice = manager.GetLocalDeviceInfo();
-        
-        // Assert: 验证本地设备信息
-        Assert.NotNull(localDevice);
-        Assert.Equal(deviceName, localDevice.DeviceName);
-        Assert.Equal(deviceType, localDevice.DeviceType);
-        Assert.NotNull(localDevice.DeviceId);
-        Assert.Equal(AppSettings.DefaultTransferPort, localDevice.Port); // 默认传输端口
+        var manager = CreateManager("My Device", DeviceType.Mobile, 5400, tlsEnabled: true);
+
+        var local = manager.GetLocalDeviceInfo();
+
+        Assert.Equal(LocalDeviceId, local.DeviceId);
+        Assert.Equal("My Device", local.DeviceName);
+        Assert.Equal(DeviceType.Mobile, local.DeviceType);
+        Assert.Equal(5400, local.Port);
+        Assert.True(local.SupportsTls);
     }
-    
-    /// <summary>
-    /// 测试事件是否正确传递
-    /// </summary>
-    [Fact]
-    public void Events_ArePassedCorrectly()
-    {
-        // Arrange: 准备测试数据
-        var deviceName = "Test Device";
-        var deviceType = DeviceType.Desktop;
-        var manager = new FileShareServiceManager(_mockDirectoryService.Object, _mockDatabaseService.Object, deviceName, deviceType);
-        
-        bool devicesUpdatedCalled = false;
-        bool transferRequestCalled = false;
-        bool progressUpdatedCalled = false;
-        bool transferCompletedCalled = false;
-        
-        // 注册事件处理程序
-        manager.OnDeviceDiscovered += _ => devicesUpdatedCalled = true;
-        manager.OnTransferRequestSendAndReceive += _ => transferRequestCalled = true;
-        manager.OnTransferProgressUpdated += _ => progressUpdatedCalled = true;
-        manager.OnTransferCompleted += (_, __) => transferCompletedCalled = true;
-        
-        // Act: 模拟事件触发
-        // 由于我们无法直接触发内部服务的事件，我们将测试事件注册是否成功
-        // 实际的事件传递测试需要使用模拟对象
-        
-        // Assert: 验证事件处理程序已注册
-        // 我们将通过验证管理器实例来确保事件注册过程没有错误
-        Assert.NotNull(manager);
-    }
-    
-    /// <summary>
-    /// 测试 RefreshDevicesAsync 方法是否调用了发现服务的 SendDiscoveryPacketAsync 方法
-    /// </summary>
-    [Fact]
-    public async Task RefreshDevicesAsync_CallsDiscoveryService()
-    {
-        // Arrange: 准备测试数据
-        var deviceName = "Test Device";
-        var deviceType = DeviceType.Desktop;
-        
-        // Act: 创建实例并调用 RefreshDevicesAsync
-        var manager = new FileShareServiceManager(_mockDirectoryService.Object, _mockDatabaseService.Object, deviceName, deviceType);
-        await manager.RefreshDevicesAsync();
-        
-        // Assert: 验证方法执行成功
-        // 由于我们无法直接验证内部调用，我们将验证方法执行过程中没有抛出异常
-        Assert.NotNull(manager);
-    }
-    
-    /// <summary>
-    /// 测试 Dispose 方法是否正确释放资源
-    /// </summary>
-    [Fact]
-    public void Dispose_ReleasesResources()
-    {
-        // Arrange: 准备测试数据
-        var deviceName = "Test Device";
-        var deviceType = DeviceType.Desktop;
-        
-        // Act: 创建实例并释放资源
-        var manager = new FileShareServiceManager(_mockDirectoryService.Object, _mockDatabaseService.Object, deviceName, deviceType);
-        manager.Dispose();
-        
-        // Assert: 验证实例已被释放
-        // 由于 Dispose 方法没有返回值，我们将验证方法执行过程中没有抛出异常
-        Assert.NotNull(manager);
-    }
-    
-    /// <summary>
-    /// 测试不同设备类型的初始化
-    /// </summary>
+
     [Theory]
     [InlineData(DeviceType.Desktop)]
     [InlineData(DeviceType.Mobile)]
     [InlineData(DeviceType.Tablet)]
     public void Constructor_SupportsDifferentDeviceTypes(DeviceType deviceType)
     {
-        // Arrange: 准备测试数据
-        var deviceName = "Test Device";
-        
-        // Act: 创建实例
-        var manager = new FileShareServiceManager(_mockDirectoryService.Object, _mockDatabaseService.Object, deviceName, deviceType);
-        var localDevice = manager.GetLocalDeviceInfo();
-        
-        // Assert: 验证设备类型
-        Assert.Equal(deviceType, localDevice.DeviceType);
+        var manager = CreateManager(deviceType: deviceType);
+
+        Assert.Equal(deviceType, manager.GetLocalDeviceInfo().DeviceType);
     }
-    
-    /// <summary>
-    /// 测试自定义端口的初始化
-    /// </summary>
+
     [Fact]
-    public void Constructor_SupportsCustomPorts()
+    public async Task StartServicesAsync_StartsDiscovery_Announces_AndStartsTransfer()
     {
-        // Arrange: 准备测试数据
-        var deviceName = "Test Device";
-        var deviceType = DeviceType.Desktop;
-        var customTransferPort = 5678;
-        
-        // Act: 使用自定义端口创建实例
-        var manager = new FileShareServiceManager(_mockDirectoryService.Object, _mockDatabaseService.Object, deviceName, deviceType, customTransferPort);
-        var localDevice = manager.GetLocalDeviceInfo();
-        
-        // Assert: 验证自定义端口是否被正确使用
-        Assert.Equal(customTransferPort, localDevice.Port);
+        var manager = CreateManager();
+
+        await manager.StartServicesAsync();
+
+        Assert.True(_discovery.StartCalled);
+        Assert.True(_discovery.AnnounceCalled);
+        Assert.True(_transfer.StartCalled);
+    }
+
+    [Fact]
+    public async Task StopServicesAsync_StopsDiscoveryAndTransfer()
+    {
+        var manager = CreateManager();
+
+        await manager.StopServicesAsync();
+
+        Assert.True(_discovery.StopCalled);
+        Assert.True(_transfer.StopCalled);
+    }
+
+    [Fact]
+    public async Task RefreshDevicesAsync_SendsServiceQuery()
+    {
+        var manager = CreateManager();
+
+        await manager.RefreshDevicesAsync();
+
+        Assert.True(_discovery.QueryCalled);
+    }
+
+    [Fact]
+    public void HandleTransferRequest_ForwardsToTransferService()
+    {
+        var manager = CreateManager();
+
+        manager.HandleTransferRequest("t-1", true, "/save/here");
+
+        Assert.Equal(("t-1", true, "/save/here"), _transfer.LastHandleRequest);
+    }
+
+    [Fact]
+    public void CancelTransfer_ForwardsToTransferService()
+    {
+        var manager = CreateManager();
+
+        manager.CancelTransfer("t-1");
+
+        Assert.Equal("t-1", _transfer.LastCancelledTransferId);
+    }
+
+    [Fact]
+    public void DiscoveryEvents_AreForwarded()
+    {
+        var manager = CreateManager();
+        var discovered = new List<DeviceInfo>();
+        var removed = new List<string>();
+        manager.OnDeviceDiscovered += discovered.Add;
+        manager.OnDeviceRemoved += removed.Add;
+        var device = new DeviceInfo { DeviceId = "peer-1", DeviceName = "Peer", IpAddress = "192.168.1.2" };
+
+        _discovery.RaiseDiscovered(device);
+        _discovery.RaiseRemoved("peer-1");
+
+        Assert.Same(device, Assert.Single(discovered));
+        Assert.Equal("peer-1", Assert.Single(removed));
+    }
+
+    [Fact]
+    public void TransferEvents_AreForwarded()
+    {
+        var manager = CreateManager();
+        var requestEvents = 0;
+        var progressEvents = 0;
+        var completedEvents = 0;
+        manager.OnTransferRequestSendAndReceive += _ => requestEvents++;
+        manager.OnTransferProgressUpdated += _ => progressEvents++;
+        manager.OnTransferCompleted += (_, _) => completedEvents++;
+        var info = NewTransferInfo(TransferStatus.Transferring);
+
+        _transfer.RaiseRequest(info);
+        _transfer.RaiseProgress(info);
+        _transfer.RaiseCompleted(info, null);
+
+        Assert.Equal(1, requestEvents);
+        Assert.Equal(1, progressEvents);
+        Assert.Equal(1, completedEvents);
+    }
+
+    [Fact]
+    public void TransferCompleted_RecordsReceiveHistory_WithSavedNameAndPeerInfo()
+    {
+        var manager = CreateManager();
+        ReceiveHistoryEntity? recorded = null;
+        _databaseService
+            .Setup(db => db.AddSingleReceiveHistoryAsync(It.IsAny<ReceiveHistoryEntity>()))
+            .Callback<ReceiveHistoryEntity>(entity => recorded = entity)
+            .ReturnsAsync(true);
+        var info = NewTransferInfo(TransferStatus.Completed);
+        info.FileName = "report.pdf";
+        info.SavedFileName = "report (1).pdf";
+        info.SavePath = "/tmp/downloads";
+        info.SenderId = "peer-1";
+        info.SenderDeviceName = "Peer Device";
+
+        _transfer.RaiseCompleted(info, null);
+
+        Assert.NotNull(recorded);
+        Assert.Equal("peer-1", recorded!.PeerId);
+        Assert.Equal("Peer Device", recorded.PeerName);
+        Assert.Equal("report (1).pdf", recorded.FileName);
+        Assert.Equal(TransferStatus.Completed, recorded.Status);
+        Assert.Equal(TransferDirection.Receive, recorded.Direction);
+        Assert.Equal("/tmp/downloads", recorded.SavePath);
+    }
+
+    [Fact]
+    public void TransferCompleted_FailedSend_KeepsSourcePathInHistory()
+    {
+        var manager = CreateManager();
+        ReceiveHistoryEntity? recorded = null;
+        _databaseService
+            .Setup(db => db.AddSingleReceiveHistoryAsync(It.IsAny<ReceiveHistoryEntity>()))
+            .Callback<ReceiveHistoryEntity>(entity => recorded = entity)
+            .ReturnsAsync(true);
+        var info = NewTransferInfo(TransferStatus.Failed);
+        info.Direction = TransferDirection.Send;
+        info.ReceiverId = "peer-1";
+        info.FilePath = "/src/photo.jpg";
+
+        _transfer.RaiseCompleted(info, "连接超时");
+
+        Assert.NotNull(recorded);
+        Assert.Equal("peer-1", recorded!.PeerId);
+        Assert.Equal("/src/photo.jpg", recorded.FilePath);
+        Assert.Equal("连接超时", recorded.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ConnectByAddressAsync_InjectsProbedDevice_AndFillsDefaultPort()
+    {
+        _probe.Result = new DeviceInfo { DeviceId = "peer-1", DeviceName = "Peer", IpAddress = "192.168.1.20", Port = 0 };
+        var manager = CreateManager(transferPort: 5400);
+
+        var device = await manager.ConnectByAddressAsync("192.168.1.20", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(device);
+        Assert.Equal(5400, device!.Port);
+        Assert.Same(device, _discovery.InjectedDevice);
+    }
+
+    [Fact]
+    public async Task ConnectByAddressAsync_WhenUnreachable_ReturnsNull_AndDoesNotInject()
+    {
+        _probe.Result = null;
+        var manager = CreateManager();
+
+        var device = await manager.ConnectByAddressAsync("192.168.1.99", TestContext.Current.CancellationToken);
+
+        Assert.Null(device);
+        Assert.Null(_discovery.InjectedDevice);
+    }
+
+    [Fact]
+    public async Task ScanSubnetAsync_InjectsEveryDevice_WithDefaultPort()
+    {
+        _scanner.Devices = new List<DeviceInfo>
+        {
+            new() { DeviceId = "p1", DeviceName = "P1", IpAddress = "192.168.1.10", Port = 0 },
+            new() { DeviceId = "p2", DeviceName = "P2", IpAddress = "192.168.1.11", Port = 6000 }
+        };
+        var manager = CreateManager(transferPort: 5400);
+
+        var devices = await manager.ScanSubnetAsync("192.168.1.0/24", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, devices.Count);
+        Assert.Equal(new[] { "p1", "p2" }, _discovery.InjectedDevices.Select(d => d.DeviceId));
+        Assert.Equal(5400, devices[0].Port);
+        Assert.Equal(6000, devices[1].Port);
+    }
+
+    [Fact]
+    public async Task SendFileAsync_DelegatesWithLocalDeviceId()
+    {
+        var manager = CreateManager();
+        var target = new DeviceInfo { DeviceId = "peer-1", DeviceName = "Peer", IpAddress = "192.168.1.2" };
+
+        var result = await manager.SendFileAsync("/tmp/a.txt", target);
+
+        Assert.True(result);
+        Assert.Equal(("/tmp/a.txt", "peer-1", LocalDeviceId), _transfer.LastSendFile);
+    }
+
+    [Fact]
+    public async Task SendTextMessageAsync_DelegatesWithLocalIdentity()
+    {
+        var manager = CreateManager("Sender Name");
+        var target = new DeviceInfo { DeviceId = "peer-1", DeviceName = "Peer", IpAddress = "192.168.1.2" };
+
+        var result = await manager.SendTextMessageAsync("hello", target, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(result);
+        Assert.Equal(("hello", "peer-1", LocalDeviceId, "Sender Name"), _transfer.LastSendTextMessage);
+    }
+
+    [Fact]
+    public async Task SendFilesAsync_ReportsProgress_ForEachFile()
+    {
+        var manager = CreateManager();
+        var target = new DeviceInfo { DeviceId = "peer-1", DeviceName = "Peer", IpAddress = "192.168.1.2" };
+        var progress = new CollectingProgress();
+        var tempDir = Path.Combine(Path.GetTempPath(), "fileshare-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var first = Path.Combine(tempDir, "a.txt");
+        var second = Path.Combine(tempDir, "b.txt");
+        await File.WriteAllTextAsync(first, "a", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(second, "b", TestContext.Current.CancellationToken);
+
+        try
+        {
+            var ok = await manager.SendFilesAsync(new[] { first, second }, target, progress, cancellationToken: TestContext.Current.CancellationToken);
+
+            Assert.True(ok);
+            Assert.Equal(2, progress.Items.Count);
+            Assert.Equal(new[] { 1, 2 }, progress.Items.Select(item => item.Index).OrderBy(x => x));
+            Assert.All(progress.Items, item => Assert.True(item.Success));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TrustedDevices_AreEmpty_WhenNoFingerprintStore()
+    {
+        var manager = CreateManager();
+
+        Assert.Empty(manager.GetTrustedDevices());
+        Assert.False(manager.ForgetTrustedDevice("peer-1"));
+        manager.ClearTrustedDevices();
+    }
+
+    [Fact]
+    public async Task Dispose_DoesNotDisposeInjectedCollaborators()
+    {
+        var manager = CreateManager();
+
+        await manager.DisposeAsync();
+        manager.Dispose();
+
+        Assert.False(_discovery.Disposed);
+        Assert.False(_transfer.Disposed);
+    }
+
+    private static FileTransferInfo NewTransferInfo(TransferStatus status) => new()
+    {
+        TransferId = "t-1",
+        FileName = "file.bin",
+        FileSize = 100,
+        TransferredSize = 0,
+        Status = status,
+        SenderId = "peer-1",
+        ReceiverId = LocalDeviceId,
+        Direction = TransferDirection.Receive
+    };
+
+    private sealed class CollectingProgress : IProgress<FileSendProgress>
+    {
+        public List<FileSendProgress> Items { get; } = new();
+
+        public void Report(FileSendProgress value) => Items.Add(value);
+    }
+
+    private sealed class FakeDiscoveryCoordinator : IDeviceDiscoveryCoordinator
+    {
+        public bool StartCalled { get; private set; }
+        public bool StopCalled { get; private set; }
+        public bool AnnounceCalled { get; private set; }
+        public bool QueryCalled { get; private set; }
+        public bool Disposed { get; private set; }
+        public DeviceInfo? InjectedDevice { get; private set; }
+        public List<DeviceInfo> InjectedDevices { get; } = new();
+
+        public event Action<DeviceInfo>? OnDeviceDiscovered;
+        public event Action<string>? OnDeviceRemoved;
+
+        public Task<bool> StartAsync()
+        {
+            StartCalled = true;
+            return Task.FromResult(true);
+        }
+
+        public Task StopAsync()
+        {
+            StopCalled = true;
+            return Task.CompletedTask;
+        }
+
+        public Task SendServiceQueryAsync()
+        {
+            QueryCalled = true;
+            return Task.CompletedTask;
+        }
+
+        public Task StartAnnounceLoopAsync()
+        {
+            AnnounceCalled = true;
+            return Task.CompletedTask;
+        }
+
+        public bool InjectDevice(DeviceInfo device)
+        {
+            InjectedDevice = device;
+            InjectedDevices.Add(device);
+            return true;
+        }
+
+        public IReadOnlyCollection<DeviceInfo>? GetDiscoveredDevices() => Array.Empty<DeviceInfo>();
+
+        public void RaiseDiscovered(DeviceInfo device) => OnDeviceDiscovered?.Invoke(device);
+
+        public void RaiseRemoved(string deviceId) => OnDeviceRemoved?.Invoke(deviceId);
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class FakeFileTransferService : IFileTransferService
+    {
+        public event Action<FileTransferInfo>? OnTransferRequestSendAndReceive;
+        public event Action<FileTransferInfo>? OnTransferProgressUpdated;
+        public event Action<FileTransferInfo, string?>? OnTransferCompleted;
+
+        public bool TlsEnabled => false;
+        public FingerprintStore? FingerprintStore => null;
+
+        public bool StartCalled { get; private set; }
+        public bool StopCalled { get; private set; }
+        public bool Disposed { get; private set; }
+        public (string TransferId, bool Accept, string? SavePath)? LastHandleRequest { get; private set; }
+        public string? LastCancelledTransferId { get; private set; }
+        public (string FilePath, string TargetId, string SenderId)? LastSendFile { get; private set; }
+        public (string Text, string TargetId, string SenderId, string? SenderName)? LastSendTextMessage { get; private set; }
+
+        public Task StartAsync()
+        {
+            StartCalled = true;
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync()
+        {
+            StopCalled = true;
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(TimeSpan gracefulTimeout)
+        {
+            StopCalled = true;
+            return Task.CompletedTask;
+        }
+
+        public void Stop() => StopCalled = true;
+
+        public Task<bool> SendFileAsync(
+            string filePath,
+            DeviceInfo targetDevice,
+            string senderId,
+            string? relativePath = null,
+            string? fileNameOverride = null,
+            CancellationToken cancellationToken = default)
+        {
+            LastSendFile = (filePath, targetDevice.DeviceId, senderId);
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> SendTextMessageAsync(
+            string text,
+            DeviceInfo targetDevice,
+            string senderId,
+            string? senderDeviceName = null)
+        {
+            LastSendTextMessage = (text, targetDevice.DeviceId, senderId, senderDeviceName);
+            return Task.FromResult(true);
+        }
+
+        public void HandleTransferRequest(string transferId, bool accept, string? savePath = null) =>
+            LastHandleRequest = (transferId, accept, savePath);
+
+        public void CancelTransfer(string transferId) => LastCancelledTransferId = transferId;
+
+        public void RaiseRequest(FileTransferInfo info) => OnTransferRequestSendAndReceive?.Invoke(info);
+
+        public void RaiseProgress(FileTransferInfo info) => OnTransferProgressUpdated?.Invoke(info);
+
+        public void RaiseCompleted(FileTransferInfo info, string? message) =>
+            OnTransferCompleted?.Invoke(info, message);
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class FakeProbeService : IDeviceProbeService
+    {
+        public DeviceInfo? Result { get; set; }
+
+        public Task<DeviceInfo?> ProbeAsync(string address, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result);
+
+        public Task<DeviceInfo?> ProbeAsync(System.Net.IPAddress address, int port, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result);
+    }
+
+    private sealed class FakeSubnetScanner : ISubnetScanner
+    {
+        public IReadOnlyList<DeviceInfo> Devices { get; set; } = Array.Empty<DeviceInfo>();
+
+        public Task<IReadOnlyList<DeviceInfo>> ScanAsync(
+            string cidr,
+            IProgress<SubnetScanProgress>? progress = null,
+            CancellationToken cancellationToken = default) => Task.FromResult(Devices);
     }
 }
