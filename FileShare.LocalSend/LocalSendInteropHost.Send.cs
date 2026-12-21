@@ -1,6 +1,7 @@
 using FileShare.Core.Models;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -10,6 +11,29 @@ namespace FileShare.LocalSend;
 
 public sealed partial class LocalSendInteropHost
 {
+    /// <summary>正在进行的 LocalSend 发送（transferId → 取消源），供传输列表「移除 / 取消」中止 HTTP 请求。</summary>
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeSends = new(StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    public bool CancelTransfer(string transferId)
+    {
+        if (string.IsNullOrEmpty(transferId) || !_activeSends.TryGetValue(transferId, out var sendCts))
+        {
+            return false;
+        }
+
+        try
+        {
+            sendCts.Cancel();
+            return true;
+        }
+        catch (ObjectDisposedException)
+        {
+            // 发送刚好结束并释放了取消源
+            return false;
+        }
+    }
+
     /// <inheritdoc />
     public async Task<LocalSendSendResult> SendFileAsync(
         LocalSendPeer peer,
@@ -55,40 +79,52 @@ public sealed partial class LocalSendInteropHost
             progress?.Invoke(sent, total);
         }
 
-        LocalSendSendResult result;
+        // 把调用方令牌与「传输列表取消」令牌合并：取消时会先向接收方发送 /cancel 通知
+        // （pending 阶段不带 sessionId，上传阶段带 sessionId），再中止对应的 HTTP 请求。
+        using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _activeSends[transferId] = sendCts;
+
         try
         {
-            result = await sender.SendAsync(peer, filePath, relativePath, combinedProgress, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            var status = SendFailureStatus(cancellationToken);
+            LocalSendSendResult result;
+            try
+            {
+                result = await sender.SendAsync(peer, filePath, relativePath, combinedProgress, sendCts.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                var status = SendFailureStatus(sendCts);
+                Report(ExternalTransferUpdate.For(transferId, displayName, fileSize,
+                    TransferDirection.Send, status, senderId: "local-device"));
+                await _historyRecorder.RecordFileSendAsync(filePath, peer, status, ex.Message).ConfigureAwait(false);
+                _logger.LogWarning(ex, "LocalSend 文件发送异常: {Path} → {Alias}", filePath, peer.Alias);
+                // 不要再往外抛：异常从 UI 命令冒泡出去只会变成 Unobserved，
+                // 历史已记录、终态已上报，返回失败结果让上层显示原因即可
+                return new LocalSendSendResult(false, ex.Message);
+            }
+
+            var finalStatus = result.Success ? TransferStatus.Completed : SendFailureStatus(sendCts);
             Report(ExternalTransferUpdate.For(transferId, displayName, fileSize,
-                TransferDirection.Send, status, senderId: "local-device"));
-            await _historyRecorder.RecordFileSendAsync(filePath, peer, status, ex.Message).ConfigureAwait(false);
-            _logger.LogWarning(ex, "LocalSend 文件发送异常: {Path} → {Alias}", filePath, peer.Alias);
-            // 不要再往外抛：异常从 UI 命令冒泡出去只会变成 Unobserved，
-            // 历史已记录、终态已上报，返回失败结果让上层显示原因即可
-            return new LocalSendSendResult(false, ex.Message);
+                TransferDirection.Send, finalStatus,
+                result.Success ? fileSize : 0, "local-device"));
+
+            // 成功 / 失败 / 取消都记录；发送方向源文件仍在本地，失败记录也能出缩略图预览
+            await _historyRecorder
+                .RecordFileSendAsync(filePath, peer, finalStatus, result.Success ? null : result.Error)
+                .ConfigureAwait(false);
+
+            return result;
         }
-
-        var finalStatus = result.Success ? TransferStatus.Completed : SendFailureStatus(cancellationToken);
-        Report(ExternalTransferUpdate.For(transferId, displayName, fileSize,
-            TransferDirection.Send, finalStatus,
-            result.Success ? fileSize : 0, "local-device"));
-
-        // 成功 / 失败 / 取消都记录；发送方向源文件仍在本地，失败记录也能出缩略图预览
-        await _historyRecorder
-            .RecordFileSendAsync(filePath, peer, finalStatus, result.Success ? null : result.Error)
-            .ConfigureAwait(false);
-
-        return result;
+        finally
+        {
+            _activeSends.TryRemove(transferId, out _);
+        }
     }
 
     /// <summary>发送失败的终态分类：本方请求了取消 → 已取消，其余 → 失败。</summary>
-    private static TransferStatus SendFailureStatus(CancellationToken cancellationToken) =>
-        cancellationToken.IsCancellationRequested ? TransferStatus.Cancelled : TransferStatus.Failed;
+    private static TransferStatus SendFailureStatus(CancellationTokenSource sendCts) =>
+        sendCts.IsCancellationRequested ? TransferStatus.Cancelled : TransferStatus.Failed;
 
     /// <inheritdoc />
     public async Task<LocalSendSendResult> SendMessageAsync(
@@ -115,33 +151,43 @@ public sealed partial class LocalSendInteropHost
         Report(ExternalTransferUpdate.ForMessage(transferId, summary, text, size,
             TransferDirection.Send, TransferStatus.Transferring, "local-device"));
 
-        LocalSendSendResult result;
+        using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _activeSends[transferId] = sendCts;
+
         try
         {
-            result = await sender.SendMessageAsync(peer, text, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            var status = SendFailureStatus(cancellationToken);
-            _logger.LogWarning(ex, "LocalSend 文本消息发送异常: → {Alias} ({Status})", peer.Alias, status);
+            LocalSendSendResult result;
+            try
+            {
+                result = await sender.SendMessageAsync(peer, text, sendCts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                var status = SendFailureStatus(sendCts);
+                _logger.LogWarning(ex, "LocalSend 文本消息发送异常: → {Alias} ({Status})", peer.Alias, status);
+                Report(ExternalTransferUpdate.ForMessage(transferId, summary, text, size,
+                    TransferDirection.Send, status, "local-device"));
+                await _historyRecorder.RecordMessageSendAsync(text, peer, status, ex.Message).ConfigureAwait(false);
+                return new LocalSendSendResult(false, ex.Message);
+            }
+
+            var finalStatus = result.Success ? TransferStatus.Completed : SendFailureStatus(sendCts);
+            _logger.LogInformation("LocalSend 文本消息发送结果: {Summary} → {Alias} = {Status}{Reason}",
+                summary, peer.Alias, finalStatus,
+                string.IsNullOrEmpty(result.Error) ? string.Empty : $" ({result.Error})");
+
             Report(ExternalTransferUpdate.ForMessage(transferId, summary, text, size,
-                TransferDirection.Send, status, "local-device"));
-            await _historyRecorder.RecordMessageSendAsync(text, peer, status, ex.Message).ConfigureAwait(false);
-            return new LocalSendSendResult(false, ex.Message);
+                TransferDirection.Send, finalStatus, "local-device"));
+
+            // 成功 / 失败 / 取消都记录：否则「数据已送达对端但客户端判定失败」时历史里毫无痕迹
+            await _historyRecorder.RecordMessageSendAsync(text, peer, finalStatus, result.Success ? null : result.Error)
+                .ConfigureAwait(false);
+
+            return result;
         }
-
-        var finalStatus = result.Success ? TransferStatus.Completed : SendFailureStatus(cancellationToken);
-        _logger.LogInformation("LocalSend 文本消息发送结果: {Summary} → {Alias} = {Status}{Reason}",
-            summary, peer.Alias, finalStatus,
-            string.IsNullOrEmpty(result.Error) ? string.Empty : $" ({result.Error})");
-
-        Report(ExternalTransferUpdate.ForMessage(transferId, summary, text, size,
-            TransferDirection.Send, finalStatus, "local-device"));
-
-        // 成功 / 失败 / 取消都记录：否则「数据已送达对端但客户端判定失败」时历史里毫无痕迹
-        await _historyRecorder.RecordMessageSendAsync(text, peer, finalStatus, result.Success ? null : result.Error)
-            .ConfigureAwait(false);
-
-        return result;
+        finally
+        {
+            _activeSends.TryRemove(transferId, out _);
+        }
     }
 }

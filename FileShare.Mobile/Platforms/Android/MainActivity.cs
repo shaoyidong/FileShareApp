@@ -11,7 +11,7 @@ using System.Runtime.Versioning;
 namespace FileShare.Mobile;
 #pragma warning restore IDE0130 // 命名空间与文件夹结构不匹配
 
-[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
+[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTask, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 // 分享到 FileShare（ACTION_SEND / SEND_MULTIPLE）：分享面板直接出现 FileShare
 [IntentFilter(
     new[] { Intent.ActionSend, Intent.ActionSendMultiple },

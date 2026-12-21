@@ -171,13 +171,21 @@ public sealed class LsHttpClientV2 : IDisposable
         }
     }
 
-    /// <summary>取消会话（<c>POST /api/localsend/v2/cancel?sessionId=...</c>）。</summary>
+    /// <summary>
+    /// 取消会话（<c>POST /api/localsend/v2/cancel</c>）。
+    /// <paramref name="sessionId"/> 为空时不带查询参数：发送方在等待接收方确认期间
+    /// 还不知道 sessionId（它随 prepare-upload 的响应下发），官方接收端会按来源 IP
+    /// 撤销对应的 pending 请求（对齐上游 <c>v2::cancel</c> 的语义）。
+    /// </summary>
     public async Task CancelAsync(
-        ProtocolType protocol, string ip, ushort port, string sessionId,
+        ProtocolType protocol, string ip, ushort port, string? sessionId,
         CancellationToken ct = default)
     {
-        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathCancel,
-            new List<(string, string)> { ("sessionId", sessionId) }).ToString();
+        var parameters = string.IsNullOrEmpty(sessionId)
+            ? new List<(string, string)>()
+            : new List<(string, string)> { ("sessionId", sessionId) };
+        var url = new TargetUrl(ApiVersion.V2, protocol.AsStr(), ip, port, LocalSendProtocol.PathCancel, parameters)
+            .ToString();
         using var res = await _client.PostAsync(url, content: null, ct).ConfigureAwait(false);
     }
 

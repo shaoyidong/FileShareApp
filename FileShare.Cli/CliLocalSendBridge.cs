@@ -78,6 +78,11 @@ internal sealed class CliLocalSendBridge : ILocalSendUiBridge
         return Task.FromResult(accept ? ExternalReceiveDecision.AcceptOnce : ExternalReceiveDecision.Declined);
     }
 
+    public void CancelReceiveRequest(string requestId)
+    {
+        // 无界面宿主同步做了决定，没有挂起的确认
+    }
+
     public void ReportTransfer(ExternalTransferUpdate update)
     {
         if (update.IsMessage)

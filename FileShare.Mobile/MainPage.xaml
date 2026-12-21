@@ -382,6 +382,7 @@
                                             Progress="{Binding ProgressFraction}"
                                             IsVisible="{Binding IsFileTransfer}"
                                             ProgressColor="{StaticResource Primary}" />
+
                                     </Grid>
                                 </Border>
                             </DataTemplate>

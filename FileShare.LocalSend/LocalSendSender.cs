@@ -33,6 +33,9 @@ public sealed class LocalSendSender
     /// <summary>文本消息正文已在 prepare-upload 送达后，等待 upload 确认的最长时间。</summary>
     private static readonly TimeSpan TextMessageUploadGrace = TimeSpan.FromSeconds(5);
 
+    /// <summary>向接收方补发 <c>/cancel</c> 通知的最长等待时间：通知失败不能拖慢本端取消。</summary>
+    private static readonly TimeSpan CancelNotifyTimeout = TimeSpan.FromSeconds(2);
+
     private readonly LocalSendIdentity _identity;
     private readonly LocalSendTrustStore _trustStore;
     private readonly ILogger<LocalSendSender>? _logger;
@@ -138,6 +141,11 @@ public sealed class LocalSendSender
             {
                 await client.InfoAsync(protocol, peer.IpAddress, peer.Port, cancellationToken).ConfigureAwait(false);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                _logger?.LogInformation("LocalSend 发送已取消: → {Alias} ({Endpoint})", peer.Alias, endpoint);
+                return new LocalSendSendResult(false, "已取消");
+            }
             catch (Exception ex)
             {
                 var message = pinned?.Error ?? ex.Message;
@@ -173,9 +181,8 @@ public sealed class LocalSendSender
 
         try
         {
-            var prepare = await client
-                .PrepareUploadAsync(protocol, peer.IpAddress, peer.Port, null, payload, null, cancellationToken)
-                .ConfigureAwait(false);
+            var prepare = await PrepareUploadWithCancelNotifyAsync(
+                client, protocol, peer, payload, logName, endpoint, cancellationToken).ConfigureAwait(false);
 
             // ===== 文本消息：与「文件发送请求」彻底分流 =====
             // 正文随 prepare-upload 的 Preview 字段一起送达，对端（官方客户端）收到后
@@ -201,19 +208,35 @@ public sealed class LocalSendSender
                 return new LocalSendSendResult(false, "对方拒绝了该文件");
             }
 
-            await client
-                .UploadAsync(
-                    protocol,
-                    peer.IpAddress,
-                    peer.Port,
-                    null,
-                    prepare.Response.SessionId,
-                    FileId,
-                    token,
-                    content,
-                    sent => progress?.Invoke(sent, size),
-                    cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                await client
+                    .UploadAsync(
+                        protocol,
+                        peer.IpAddress,
+                        peer.Port,
+                        null,
+                        prepare.Response.SessionId,
+                        FileId,
+                        token,
+                        content,
+                        sent => progress?.Invoke(sent, size),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (ClientError ex) when (ex.Cancelled && cancellationToken.IsCancellationRequested)
+            {
+                // 上传中途取消：按官方语义显式 POST /cancel?sessionId=...，接收方立即结束会话
+                await NotifyCancelAsync(
+                    client, protocol, peer, prepare.Response.SessionId, logName, endpoint).ConfigureAwait(false);
+                throw new OperationCanceledException("上传已取消", cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await NotifyCancelAsync(
+                    client, protocol, peer, prepare.Response.SessionId, logName, endpoint).ConfigureAwait(false);
+                throw;
+            }
 
             _logger?.LogInformation(
                 "LocalSend 发送完成: {File} → {Alias} ({Endpoint}, {Protocol})",
@@ -260,6 +283,87 @@ public sealed class LocalSendSender
         {
             _logger?.LogWarning(ex, "LocalSend 发送失败: {File} → {Alias}", logName, peer.Alias);
             return new LocalSendSendResult(false, pinned?.Error ?? ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 发送 prepare-upload 并监听本端取消：取消时先发一条不带 sessionId 的 <c>/cancel</c>
+    /// （此时请求仍挂着、接收方还在等用户选择，官方接收端据此撤销 pending 并提示「发送方已取消」），
+    /// 再中止原 HTTP 请求。仅靠断开连接在部分实现上表现不稳定，显式取消命令才与官方客户端一致。
+    /// </summary>
+    private async Task<PrepareUploadResultV2> PrepareUploadWithCancelNotifyAsync(
+        LsHttpClientV2 client,
+        ProtocolType protocol,
+        LocalSendPeer peer,
+        PrepareUploadRequestDtoV2 payload,
+        string logName,
+        string endpoint,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!cancellationToken.CanBeCanceled)
+        {
+            return await client
+                .PrepareUploadAsync(protocol, peer.IpAddress, peer.Port, null, payload, null, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        using var prepareCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var prepareTask = client.PrepareUploadAsync(
+            protocol, peer.IpAddress, peer.Port, null, payload, null, prepareCts.Token);
+        var cancelSignal = Task.Delay(Timeout.Infinite, cancellationToken);
+        var completed = await Task.WhenAny(prepareTask, cancelSignal).ConfigureAwait(false);
+        if (completed == prepareTask)
+        {
+            return await prepareTask.ConfigureAwait(false);
+        }
+
+        // 取消与响应同时到达的边界：若响应里已经拿到 sessionId，取消通知要带上它才能结束已建立的会话
+        string? sessionId = null;
+        if (prepareTask.IsCompletedSuccessfully)
+        {
+            sessionId = prepareTask.Result.Response?.SessionId;
+        }
+
+        await NotifyCancelAsync(client, protocol, peer, sessionId, logName, endpoint).ConfigureAwait(false);
+        prepareCts.Cancel();
+        try
+        {
+            await prepareTask.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or ClientError)
+        {
+            // 本端已取消：原请求的终态无需再处理
+        }
+
+        throw new OperationCanceledException("发送方在接收确认前取消", cancellationToken);
+    }
+
+    /// <summary>
+    /// 向接收方发送 <c>POST /api/localsend/v2/cancel</c> 通知。
+    /// <paramref name="sessionId"/> 为空表示仍在等待接收方确认（pending 阶段，接收方此时还没下发 sessionId）；
+    /// 带上 sessionId 表示结束已建立的上传会话。短超时兜底，失败只记日志，不影响本端取消结果。
+    /// </summary>
+    private async Task NotifyCancelAsync(
+        LsHttpClientV2 client,
+        ProtocolType protocol,
+        LocalSendPeer peer,
+        string? sessionId,
+        string logName,
+        string endpoint)
+    {
+        using var cancelCts = new CancellationTokenSource(CancelNotifyTimeout);
+        try
+        {
+            await client.CancelAsync(protocol, peer.IpAddress, peer.Port, sessionId, cancelCts.Token)
+                .ConfigureAwait(false);
+            _logger?.LogInformation(
+                "已向接收方发送取消通知: {File} → {Alias} ({Endpoint}, sessionId={SessionId})",
+                logName, peer.Alias, endpoint, string.IsNullOrEmpty(sessionId) ? "(pending)" : sessionId);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or ClientError)
+        {
+            _logger?.LogDebug(ex, "向接收方发送取消通知失败（忽略）: {File} → {Endpoint}", logName, endpoint);
         }
     }
 

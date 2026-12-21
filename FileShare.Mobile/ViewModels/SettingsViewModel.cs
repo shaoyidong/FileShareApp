@@ -367,6 +367,8 @@ public partial class SettingsViewModel : ViewModelBase
             var target = Path.Combine(FileSystem.CacheDirectory, Path.GetFileName(latest));
             File.Copy(latest, target, overwrite: true);
 
+            // 保留系统分享面板中的 FileShare 选项：可直接把日志发到 PC 端查看
+            // （MainActivity 为 SingleTask，选中自己会回到现有实例并进入「待发送」流程）
             await Share.Default.RequestAsync(new ShareFileRequest
             {
                 Title = L.Get("FileShare 日志"),

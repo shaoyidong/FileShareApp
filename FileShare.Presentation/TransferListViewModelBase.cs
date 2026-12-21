@@ -118,6 +118,7 @@ public abstract class TransferListViewModelBase : ObservableObject, IDisposable
         switch (viewModel.Status)
         {
             case TransferStatus.Pending:
+                OnBeforeCancelTransfer(viewModel.TransferId);
                 ServiceManager.CancelTransfer(viewModel.TransferId);
                 Shell.StatusMessage = Loc.F("已拒绝文件: {0}", viewModel.FileName ?? string.Empty);
                 Logger.LogInformation("已拒绝文件: {File}", viewModel.FileName);
@@ -128,6 +129,7 @@ public abstract class TransferListViewModelBase : ObservableObject, IDisposable
                     return;
                 }
 
+                OnBeforeCancelTransfer(viewModel.TransferId);
                 ServiceManager.CancelTransfer(viewModel.TransferId);
                 Shell.StatusMessage = Loc.F("已取消传输: {0}", viewModel.FileName ?? string.Empty);
                 Logger.LogInformation("已取消文件传输: {File}", viewModel.FileName);
@@ -206,12 +208,20 @@ public abstract class TransferListViewModelBase : ObservableObject, IDisposable
                 break;
         }
 
-        OnCompleted(info);
+        OnCompleted(info, errorMessage);
         OnTransferListChanged();
     }
 
-    /// <summary>完成态的平台附加动作（桌面完成通知、移动端停止前台服务等）。</summary>
-    protected virtual void OnCompleted(FileTransferInfo info)
+    /// <summary>取消一笔尚在等待确认 / 传输中的任务前调用：供接入外部协议（如 LocalSend）的派生类中止其请求。</summary>
+    /// <param name="transferId">将要取消的传输 ID。</param>
+    protected virtual void OnBeforeCancelTransfer(string transferId)
+    {
+    }
+
+    /// <summary>完成态的平台附加动作（桌面完成通知、移动端停止前台服务与取消提示等）。</summary>
+    /// <param name="info">完成态传输信息。</param>
+    /// <param name="errorMessage">完成事件附带的原因文案（取消 / 失败原因，成功时为 null）。</param>
+    protected virtual void OnCompleted(FileTransferInfo info, string? errorMessage)
     {
     }
 

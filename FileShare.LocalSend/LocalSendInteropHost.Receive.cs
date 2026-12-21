@@ -74,13 +74,21 @@ public sealed partial class LocalSendInteropHost
                 return;
             }
 
-            // 2) 文件项：先在传输列表里显示「等待确认」
+            // 2) 文件项：先在传输列表里显示「等待确认」，并登记待确认会话供发送端取消时撤销
+            var pendingState = new PendingPrepareState
+            {
+                SessionId = prepare.SessionId,
+                SenderId = senderId
+            };
             foreach (var (fileId, file) in fileItems)
             {
+                var pendingTransferId = TransferIdFor(prepare.SessionId, fileId);
+                pendingState.Items.Add(new PendingPrepareItem(pendingTransferId, file.FileName, (long)file.Size));
                 Report(ExternalTransferUpdate.For(
-                    TransferIdFor(prepare.SessionId, fileId), file.FileName, (long)file.Size,
+                    pendingTransferId, file.FileName, (long)file.Size,
                     TransferDirection.Receive, TransferStatus.Pending, senderId: senderId));
             }
+            _pendingPrepares[prepare.SessionId] = pendingState;
 
             var totalSize = fileItems.Sum(pair => (long)pair.Value.Size);
             var description = fileItems.Count > 1
@@ -96,14 +104,27 @@ public sealed partial class LocalSendInteropHost
                 decision = _uiBridge is null
                     ? ExternalReceiveDecision.AcceptOnce // 无界面宿主（测试）保持原行为
                     : await _uiBridge.ConfirmReceiveAsync(new ExternalReceiveRequest(
-                        senderId, senderName, description, totalSize, saveDirectory))
-                        .ConfigureAwait(false);
+                        senderId, senderName, description, totalSize, saveDirectory)
+                    {
+                        RequestId = prepare.SessionId,
+                        TransferIds = pendingState.Items.Select(item => item.TransferId).ToList()
+                    }).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "LocalSend 接收确认失败，拒绝本次上传");
                 decision = ExternalReceiveDecision.Declined;
             }
+
+            // 等待确认期间发送端已取消/断开：取消事件已上报终态并撤销界面等待，这里不再重复处理
+            if (Volatile.Read(ref pendingState.Aborted) != 0)
+            {
+                _pendingPrepares.TryRemove(prepare.SessionId, out _);
+                prepare.DecisionTx.TrySetResult(new PrepareUploadDecisionV2.Decline());
+                return;
+            }
+
+            _pendingPrepares.TryRemove(prepare.SessionId, out _);
 
             if (!decision.Accept)
             {
@@ -129,9 +150,40 @@ public sealed partial class LocalSendInteropHost
         }
         catch (Exception ex)
         {
+            _pendingPrepares.TryRemove(prepare.SessionId, out _);
             _logger.LogError(ex, "处理 LocalSend 上传请求失败");
             prepare.DecisionTx.TrySetResult(new PrepareUploadDecisionV2.Decline());
         }
+    }
+
+    /// <summary>
+    /// 发送端在接收端做出选择前取消 / 断开：撤销界面上的待确认等待，并把该会话的文件项标记为已取消。
+    /// </summary>
+    private void HandlePrepareUploadAborted(string sessionId)
+    {
+        if (!_pendingPrepares.TryRemove(sessionId, out var state))
+        {
+            _sessions.TryRemove(sessionId, out _);
+            return;
+        }
+
+        if (Interlocked.Exchange(ref state.Aborted, 1) != 0)
+        {
+            return;
+        }
+
+        _uiBridge?.CancelReceiveRequest(sessionId);
+
+        foreach (var item in state.Items)
+        {
+            Report(ExternalTransferUpdate.For(
+                item.TransferId, item.FileName, item.Size,
+                TransferDirection.Receive, TransferStatus.Cancelled,
+                senderId: state.SenderId, errorMessage: TransferCancelReasons.SenderCancelled));
+        }
+
+        _sessions.TryRemove(sessionId, out _);
+        _logger.LogInformation("LocalSend 发送端在接收确认前取消: {SessionId}", sessionId);
     }
 
     /// <summary>
@@ -190,6 +242,11 @@ public sealed partial class LocalSendInteropHost
                     case ServerEventV2.PrepareUpload prepare:
                         // 确认弹窗可能等待 60 秒，放到独立任务里，避免阻塞事件循环
                         _ = HandlePrepareUploadAsync(prepare);
+                        break;
+
+                    case ServerEventV2.PrepareUploadAborted aborted:
+                        // 发送端在接收确认前取消 / 断开：撤销界面等待并上报已取消
+                        HandlePrepareUploadAborted(aborted.SessionId);
                         break;
 
                     case ServerEventV2.FileUpload upload:

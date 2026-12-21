@@ -47,6 +47,22 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
     /// </summary>
     private readonly ConcurrentDictionary<string, byte> _messageTransfers = new();
 
+    private sealed record PendingPrepareItem(string TransferId, string FileName, long Size);
+
+    private sealed class PendingPrepareState
+    {
+        public string SessionId { get; init; } = string.Empty;
+        public string SenderId { get; init; } = string.Empty;
+        public List<PendingPrepareItem> Items { get; init; } = new();
+        public int Aborted;
+    }
+
+    /// <summary>
+    /// 正在等待用户确认的 LocalSend prepare-upload 请求（sessionId → 待确认文件项）。
+    /// 发送端在确认前取消 / 断开时由 <see cref="ServerEventV2.PrepareUploadAborted"/> 触发撤销。
+    /// </summary>
+    private readonly ConcurrentDictionary<string, PendingPrepareState> _pendingPrepares = new(StringComparer.Ordinal);
+
     private LsHttpClientV2? _discoveryClient;
     private LocalSendSender? _sender;
     private LocalSendIdentity? _identity;

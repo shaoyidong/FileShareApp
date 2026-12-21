@@ -16,13 +16,16 @@ public sealed record ExternalTransferUpdate(
     string? SenderId = null,
     string? SavePath = null,
     string? MessageText = null,
-    bool IsMessage = false)
+    bool IsMessage = false,
+    string? ErrorMessage = null)
 {
     public static ExternalTransferUpdate For(
         string transferId, string fileName, long fileSize,
         TransferDirection direction, TransferStatus status,
-        long transferredSize = 0, string? senderId = null, string? savePath = null) =>
-        new(transferId, fileName, fileSize, transferredSize, direction, status, senderId, savePath);
+        long transferredSize = 0, string? senderId = null, string? savePath = null,
+        string? errorMessage = null) =>
+        new(transferId, fileName, fileSize, transferredSize, direction, status, senderId, savePath,
+            ErrorMessage: errorMessage);
 
     /// <summary>构造一条文本消息快照（免确认、不落盘，直接显示全文 + 复制按钮）。</summary>
     public static ExternalTransferUpdate ForMessage(

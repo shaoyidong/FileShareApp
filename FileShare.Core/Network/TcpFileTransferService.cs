@@ -514,7 +514,7 @@ public partial class TcpFileTransferService : IFileTransferService
                                 switch (request.Type)
                                 {
                                     case TransferRequestType.SendFileRequest:
-                                        await HandleSendFileRequest(stream, request, cancellationToken).ConfigureAwait(false);
+                                        await HandleSendFileRequest(stream, request, cancellationToken, client.Client).ConfigureAwait(false);
                                         break;
                                     case TransferRequestType.SendFileData:
                                         if (!await HandleFileData(stream, request, cancellationToken).ConfigureAwait(false))

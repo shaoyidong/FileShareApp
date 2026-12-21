@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,9 +15,10 @@ namespace FileShare.Core.Network;
 public partial class TcpFileTransferService
 {
     /// <summary>
-    /// 处理发送文件请求
+    /// 处理发送文件请求。等待用户确认期间同时监听发送端是否断开（发送端取消/退出），
+    /// 断开时立即以「发送方已取消」收尾并释放待确认状态，接收端不再停留在可接受状态。
     /// </summary>
-    private async Task HandleSendFileRequest(Stream stream, TransferRequest request, CancellationToken cancellationToken = default)
+    private async Task HandleSendFileRequest(Stream stream, TransferRequest request, CancellationToken cancellationToken = default, Socket? peerSocket = null)
     {
         var transferInfo = new FileTransferInfo
         {
@@ -31,8 +33,20 @@ public partial class TcpFileTransferService
         };
 
         // 创建TaskCompletionSource来等待用户选择
-        var tcs = new TaskCompletionSource<bool>();
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _registry.SetPending(transferInfo.TransferId, tcs);
+        var notified = false;
+        void NotifyCompleted(TransferStatus status, string message)
+        {
+            if (notified)
+            {
+                return;
+            }
+
+            notified = true;
+            transferInfo.Status = status;
+            OnTransferCompleted?.Invoke(transferInfo, message);
+        }
 
         try
         {
@@ -40,28 +54,59 @@ public partial class TcpFileTransferService
             // 触发传输请求事件
             OnTransferRequestSendAndReceive?.Invoke(transferInfo);
 
-            // 等待用户选择，设置超时
-            var timeoutTask = Task.Delay(REQUEST_TIMEOUT_MS, cancellationToken);
-            var completedTask = await Task.WhenAny(tcs.Task, timeoutTask).ConfigureAwait(false);
+            // 等待用户选择，同时监听：等待超时、发送端在确认前断开（取消）
+            bool accepted = false;
+            bool senderCancelled = false;
+            bool timedOut = false;
+            using (var waitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                var timeoutTask = Task.Delay(REQUEST_TIMEOUT_MS, waitCts.Token);
+                var disconnectTask = WaitForPeerDisconnectAsync(peerSocket, waitCts.Token);
+                var completed = await Task.WhenAny(tcs.Task, timeoutTask, disconnectTask).ConfigureAwait(false);
 
-            bool accepted;
-            if (completedTask == timeoutTask)
+                if (completed == tcs.Task)
+                {
+                    accepted = await tcs.Task.ConfigureAwait(false);
+                }
+                else if (completed == timeoutTask)
+                {
+                    timedOut = true;
+                }
+                else
+                {
+                    senderCancelled = await disconnectTask.ConfigureAwait(false);
+                    if (!senderCancelled)
+                    {
+                        timedOut = true;
+                    }
+                }
+
+                waitCts.Cancel();
+                try { await timeoutTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+                try { await disconnectTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            }
+
+            if (senderCancelled)
+            {
+                // 发送端已断开：清理待确认请求与状态并通知界面；连接已不可用，不再回写响应
+                _registry.RemovePending(transferInfo.TransferId);
+                _registry.Remove(transferInfo.TransferId);
+                NotifyCompleted(TransferStatus.Cancelled, TransferCancelReasons.SenderCancelled);
+                _logger.LogInformation("发送方在接收确认前取消传输: {FileName} ({TransferId})", transferInfo.FileName, transferInfo.TransferId);
+                return;
+            }
+
+            if (timedOut)
             {
                 accepted = false;
-                transferInfo.Status = TransferStatus.Cancelled;
-                OnTransferCompleted?.Invoke(transferInfo, "超时未选择");
+                NotifyCompleted(TransferStatus.Cancelled, TransferCancelReasons.Timeout);
             }
-            else
+            else if (!accepted)
             {
-                accepted = await tcs.Task.ConfigureAwait(false);
-                if (!accepted)
-                {
-                    transferInfo.Status = TransferStatus.Cancelled;
-                    OnTransferCompleted?.Invoke(transferInfo, "拒绝");
-                    _logger.LogDebug("拒绝文件");
-                }
-                // 接受请求时保持Pending状态，实际传输开始时会在HandleFileData中设置为Transferring
+                NotifyCompleted(TransferStatus.Cancelled, TransferCancelReasons.ReceiverRejected);
+                _logger.LogDebug("拒绝文件");
             }
+            // 接受请求时保持Pending状态，实际传输开始时会在HandleFileData中设置为Transferring
 
             if (!accepted)
             {
@@ -109,15 +154,64 @@ public partial class TcpFileTransferService
         }
         catch (Exception ex)
         {
-            transferInfo.Status = TransferStatus.Failed;
-            OnTransferCompleted?.Invoke(transferInfo, $"异常: {ex.Message}");
-            _logger.LogError(ex, "HandleSendFileRequest");
+            // 发送响应时对端刚好断开属于发送端取消的预期路径；已通知过取消/拒绝的不要覆盖成 Failed
+            if (!notified)
+            {
+                _logger.LogError(ex, "HandleSendFileRequest");
+                NotifyCompleted(TransferStatus.Failed, $"异常: {ex.Message}");
+            }
+            else
+            {
+                _logger.LogDebug(ex, "发送文件请求响应失败（对端可能已断开）");
+            }
         }
         finally
         {
             // 清理等待任务
             _registry.RemovePending(transferInfo.TransferId);
             _logger.LogDebug("清理等待任务");
+        }
+    }
+
+    /// <summary>
+    /// 等待发送端在接收方确认前断开连接。使用 <see cref="SocketFlags.Peek"/> 不消费任何字节：
+    /// 等待确认期间发送端本不应再发送数据，一旦套接字可读（FIN 返回 0、TLS close_notify 有数据、
+    /// 或 RST 异常）即视为发送端已取消 / 退出。
+    /// </summary>
+    private static async Task<bool> WaitForPeerDisconnectAsync(Socket? socket, CancellationToken cancellationToken)
+    {
+        if (socket is null)
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 用户已做出选择或超时，停止等待
+            }
+
+            return false;
+        }
+
+        var probe = new byte[1];
+        try
+        {
+            _ = await socket.ReceiveAsync(probe.AsMemory(), SocketFlags.Peek, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionAborted
+                                           or SocketError.Shutdown or SocketError.NotConnected)
+        {
+            return true;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
         }
     }
 

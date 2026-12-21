@@ -26,6 +26,7 @@ public class TransferListViewModel : TransferListViewModelBase
     private readonly IFileTransferForegroundService _foregroundService;
     private readonly IAppSettingsService _settingsService;
     private readonly DeviceListViewModel _deviceList;
+    private readonly ILocalSendInteropHost? _localSendHost;
 
     /// <summary>是否有传输任务。</summary>
     public bool HasTransfers => TransferTasks.Count > 0;
@@ -56,13 +57,15 @@ public class TransferListViewModel : TransferListViewModelBase
         DeviceListViewModel deviceList,
         IMobileShellContext shell,
         string localDeviceId,
-        ILogger<TransferListViewModel> logger)
+        ILogger<TransferListViewModel> logger,
+        ILocalSendInteropHost? localSendHost = null)
         : base(serviceManager, shell, localDeviceId, logger)
     {
         _alertService = alertService;
         _foregroundService = foregroundService;
         _settingsService = settingsService;
         _deviceList = deviceList;
+        _localSendHost = localSendHost;
 
         // LocalSend 互通层上报的传输状态 → 首页传输列表。
         // static 处理器 + this 作为 recipient：消息总线只弱引用本对象，处理器不捕获 this。
@@ -126,6 +129,13 @@ public class TransferListViewModel : TransferListViewModelBase
                 var viewModel = FindTransfer(update.TransferId);
                 if (viewModel is null)
                 {
+                    // 用户已手动移除的任务不因迟到终态重新出现
+                    if (update.Status is TransferStatus.Completed or TransferStatus.Failed or TransferStatus.Cancelled
+                        && !update.IsMessage)
+                    {
+                        return;
+                    }
+
                     viewModel = new FileTransferViewModel
                     {
                         TransferId = update.TransferId,
@@ -151,8 +161,20 @@ public class TransferListViewModel : TransferListViewModelBase
                     TransferStatus.Transferring => L.F("正在传输: {0}", update.FileName),
                     TransferStatus.Completed => L.F("传输完成: {0}", update.FileName),
                     TransferStatus.Failed => L.F("传输失败: {0}", update.FileName),
+                    TransferStatus.Cancelled => string.IsNullOrEmpty(update.ErrorMessage)
+                        ? L.F("传输已取消: {0}", update.FileName)
+                        : L.F("传输已取消: {0}（{1}）", update.FileName, update.ErrorMessage),
                     _ => Shell.StatusMessage
                 };
+
+                // 发送端在接收确认前取消：明确提示用户（原生 DisplayAlert 无法自动改写，
+                // 但该任务已置为已取消，再点接收/拒绝不会生效）
+                if (update.Status == TransferStatus.Cancelled
+                    && update.Direction == TransferDirection.Receive
+                    && string.Equals(update.ErrorMessage, TransferCancelReasons.SenderCancelled, StringComparison.Ordinal))
+                {
+                    _ = _alertService.DisplayToastAsync(L.F("发送方已取消传输: {0}", update.FileName));
+                }
 
                 // 文本消息弹窗由 LocalSendUiBridge.ShowTextMessage 统一处理（含发送者信息），
                 // 这里只更新列表，避免同一条消息弹两次。
@@ -174,6 +196,7 @@ public class TransferListViewModel : TransferListViewModelBase
 
         try
         {
+            OnBeforeCancelTransfer(viewModel.TransferId);
             ServiceManager.CancelTransfer(viewModel.TransferId);
             viewModel.Status = TransferStatus.Cancelled;
             Shell.StatusMessage = L.F("已取消: {0}", viewModel.FileName ?? string.Empty);
@@ -188,7 +211,7 @@ public class TransferListViewModel : TransferListViewModelBase
     {
         try
         {
-            if (viewModel?.TransferId == null)
+            if (viewModel?.TransferId == null || viewModel.Status != TransferStatus.Pending)
             {
                 return;
             }
@@ -207,12 +230,13 @@ public class TransferListViewModel : TransferListViewModelBase
 
     private async Task RejectTransfer(FileTransferViewModel? viewModel)
     {
-        if (viewModel?.TransferId == null)
+        if (viewModel?.TransferId == null || viewModel.Status != TransferStatus.Pending)
         {
             return;
         }
 
         ServiceManager.HandleTransferRequest(viewModel.TransferId, false);
+
         await _alertService.DisplayToastAsync(L.Get("拒绝")).ConfigureAwait(false);
         Shell.StatusMessage = L.F("已拒绝文件: {0}", viewModel.FileName ?? string.Empty);
         Logger.LogInformation("已拒绝文件: {FileName}", viewModel.FileName);
@@ -302,28 +326,42 @@ public class TransferListViewModel : TransferListViewModelBase
 
                 var senderName = _deviceList.ResolveDeviceName(info.SenderId, info.SenderDeviceName);
 
-                // 显示确认对话框（未固定保存目录时告知会自动归到哪个分类目录）
-                var result = await _alertService.DisplayAlertAsync(
+                // 原生模态确认框（未固定保存目录时告知会自动归到哪个分类目录）
+                var accepted = await _alertService.DisplayAlertAsync(
                     L.Get("接收文件"),
                     L.F("来自 {0} 的文件\n\n{1}\n{2}\n将保存到：{3}",
                         senderName, info.FileName, transferViewModel.FormattedFileSize,
                         GetSaveDirectoryHint(info.FileName)),
-                    L.Get("接收"), L.Get("拒绝"));
+                    L.Get("接收"), L.Get("拒绝")).ConfigureAwait(true);
 
-                if (result)
+                if (accepted)
                 {
-                    await AcceptTransfer(transferViewModel);
+                    await AcceptTransfer(transferViewModel).ConfigureAwait(true);
                 }
                 else
                 {
-                    RejectTransferCommand.Execute(transferViewModel);
+                    await RejectTransfer(transferViewModel).ConfigureAwait(true);
                 }
             }
         });
     }
 
-    /// <summary>完成态收尾：没有进行中的任务时停掉前台服务。</summary>
-    protected override void OnCompleted(FileTransferInfo info) => StopForegroundServiceIfNoTasksRunning();
+    protected override void OnBeforeCancelTransfer(string transferId) => _localSendHost?.CancelTransfer(transferId);
+
+    /// <summary>完成态收尾：没有进行中的任务时停掉前台服务；发送方取消待确认请求时给出明确提示。</summary>
+    protected override void OnCompleted(FileTransferInfo info, string? errorMessage)
+    {
+        StopForegroundServiceIfNoTasksRunning();
+
+        if (info.Direction == TransferDirection.Receive
+            && info.Status == TransferStatus.Cancelled
+            && string.Equals(errorMessage, TransferCancelReasons.SenderCancelled, StringComparison.Ordinal))
+        {
+            // 发送方在确认前取消：弹 toast 提示；列表项已置为已取消，
+            // 原生确认框无法由代码关闭，但用户之后点接收/拒绝会被状态检查拦下
+            _ = _alertService.DisplayToastAsync(L.F("发送方已取消传输: {0}", info.FileName));
+        }
+    }
 
     /// <summary>没有进行中的任务时停掉前台服务（发送 / 接收流程收尾共用）。</summary>
     internal void StopForegroundServiceIfNoTasksRunning()

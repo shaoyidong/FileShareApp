@@ -6,4 +6,9 @@ namespace FileShare.LocalSend;
 /// </summary>
 public interface ILocalSendUiBridge : IAppUiBridge
 {
+    /// <summary>
+    /// 发送端在接收确认前取消 / 断开：撤销该请求的等待状态，界面应变为不可交互。
+    /// </summary>
+    /// <param name="requestId"><see cref="ExternalReceiveRequest.RequestId"/>。</param>
+    void CancelReceiveRequest(string requestId);
 }

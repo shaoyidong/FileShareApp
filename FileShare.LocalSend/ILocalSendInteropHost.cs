@@ -59,6 +59,13 @@ public interface ILocalSendInteropHost : IDisposable
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// 取消一笔由本机发起的 LocalSend 传输（中止等待确认的 HTTP 请求或正在上传的请求体）。
+    /// </summary>
+    /// <param name="transferId">传输列表中的传输 ID（<c>ls-send:...</c>）。</param>
+    /// <returns>找到并触发了对应的传输请求时返回 <c>true</c>。</returns>
+    bool CancelTransfer(string transferId);
+
+    /// <summary>
     /// 发送一条文本消息：用 <c>text/*</c> + 非空 <c>Preview</c> 承载正文，
     /// 官方客户端会把它显示为消息而不是文件（零协议改动）。
     /// </summary>

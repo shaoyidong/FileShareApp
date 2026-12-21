@@ -377,7 +377,9 @@ public sealed partial class TransferListViewModel : TransferListViewModelBase
     }
 
     /// <summary>完成态收尾：桌面端在窗口非激活时补一条完成通知（文本消息除外）。</summary>
-    protected override void OnCompleted(FileTransferInfo info)
+    protected override void OnBeforeCancelTransfer(string transferId) => _localSendHost?.CancelTransfer(transferId);
+
+    protected override void OnCompleted(FileTransferInfo info, string? errorMessage)
     {
         if (info.Status != TransferStatus.Completed)
         {

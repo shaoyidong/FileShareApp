@@ -202,7 +202,7 @@ public class TransferListViewModelBaseTests
 
         protected override void OnTransferListChanged() => ChangedCount++;
 
-        protected override void OnCompleted(FileTransferInfo info) => CompletedHookCalled = true;
+        protected override void OnCompleted(FileTransferInfo info, string? errorMessage) => CompletedHookCalled = true;
 
         protected override Task OnTransferRequestedAsync(FileTransferInfo info)
         {

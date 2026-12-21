@@ -383,7 +383,8 @@ public sealed class LocalSendServer : IDisposable
             var clientInfo = new RequestClientInfo
             {
                 Ip = (client.Client.RemoteEndPoint as IPEndPoint)?.Address ?? IPAddress.None,
-                Cert = clientCertDer
+                Cert = clientCertDer,
+                ClientSocket = client.Client
             };
 
             // 4. 路由分发
@@ -395,6 +396,11 @@ public sealed class LocalSendServer : IDisposable
             catch (AppError ae)
             {
                 response = new BytesResponse("application/json", ae.ToJsonResponseBytes(), ae.Status);
+            }
+            catch (OperationCanceledException)
+            {
+                // 路由等待确认期间发送端取消 / 服务停止：连接已不可用，不再写响应
+                return;
             }
             catch (Exception ex)
             {

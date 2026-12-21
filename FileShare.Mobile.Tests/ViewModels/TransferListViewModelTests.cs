@@ -25,6 +25,8 @@ public class TransferListViewModelTests
     {
         _settings.SetupGet(s => s.Current).Returns(new AppSettings());
         _foreground.Setup(f => f.StartServiceAsync()).Returns(Task.CompletedTask);
+        _alert.Setup(a => a.DisplayToastAsync(It.IsAny<string>(), It.IsAny<double>()))
+            .Returns(Task.CompletedTask);
 
         var devices = new DeviceListViewModel(
             _manager.Object, _settings.Object, null, _shell, LocalDeviceId, NullLogger<DeviceListViewModel>.Instance);
@@ -55,12 +57,14 @@ public class TransferListViewModelTests
     };
 
     [Fact]
-    public async Task ReceiveRequest_AddsToLists_AndAcceptsWhenUserConfirms()
+    public async Task ReceiveRequest_ShowsNativeAlert_AndAcceptsWhenUserConfirms()
     {
-        var accepted = false;
+        var alertShown = false;
         _alert
-            .Setup(a => a.DisplayAlertAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Setup(a => a.DisplayAlertAsync("接收文件", It.Is<string>(m => m.Contains("file.txt")), "接收", "拒绝"))
+            .Callback(() => alertShown = true)
             .ReturnsAsync(true);
+        var accepted = false;
         _manager
             .Setup(m => m.HandleTransferRequest("t-1", true, It.IsAny<string?>()))
             .Callback(() => accepted = true);
@@ -68,19 +72,21 @@ public class TransferListViewModelTests
         _manager.Raise(m => m.OnTransferRequestSendAndReceive += null, NewInfo());
 
         await FakeShellContext.WaitUntilAsync(() => accepted);
+        Assert.True(alertShown);
         var vm = Assert.Single(_vm.ReceivedTransferTasks);
         Assert.Single(_vm.TransferTasks);
         Assert.Equal("file.txt", vm.FileName);
+        Assert.True(vm.ShowAcceptReject);
         _manager.Verify(m => m.HandleTransferRequest("t-1", true, null), Times.Once);
     }
 
     [Fact]
-    public async Task ReceiveRequest_WhenUserRejects_RejectsTransfer()
+    public async Task ReceiveRequest_WhenUserRejectsInAlert_RejectsTransfer()
     {
-        var rejected = false;
         _alert
-            .Setup(a => a.DisplayAlertAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Setup(a => a.DisplayAlertAsync("接收文件", It.IsAny<string>(), "接收", "拒绝"))
             .ReturnsAsync(false);
+        var rejected = false;
         _manager
             .Setup(m => m.HandleTransferRequest("t-1", false, It.IsAny<string?>()))
             .Callback(() => rejected = true);
@@ -89,6 +95,32 @@ public class TransferListViewModelTests
 
         await FakeShellContext.WaitUntilAsync(() => rejected);
         _manager.Verify(m => m.HandleTransferRequest("t-1", false, null), Times.Once);
+    }
+
+    [Fact]
+    public async Task ReceiveRequest_WhenSenderCancelsBeforeDecision_IgnoresLaterAcceptAndShowsCancelled()
+    {
+        var vm = FileTransferViewModel.FromModel(NewInfo(TransferStatus.Pending));
+        _vm.TransferTasks.Add(vm);
+        _vm.ReceivedTransferTasks.Add(vm);
+
+        var cancelled = NewInfo(TransferStatus.Cancelled);
+        _manager.Raise(m => m.OnTransferCompleted += null, cancelled, TransferCancelReasons.SenderCancelled);
+
+        Assert.Equal(TransferStatus.Cancelled, vm.Status);
+        Assert.False(vm.ShowAcceptReject);
+        Assert.Contains("文件传输取消", _shell.StatusMessage);
+        _alert.Verify(
+            a => a.DisplayToastAsync(It.Is<string>(m => m.Contains("发送方已取消传输")), It.IsAny<double>()),
+            Times.Once);
+
+        // 用户随后仍在原生弹窗上点了「接收」/「拒绝」：已取消的任务不得再触发传输
+        _vm.AcceptTransferCommand.Execute(vm);
+        _vm.RejectTransferCommand.Execute(vm);
+        await Task.Yield();
+        _manager.Verify(
+            m => m.HandleTransferRequest(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<string?>()),
+            Times.Never);
     }
 
     [Fact]

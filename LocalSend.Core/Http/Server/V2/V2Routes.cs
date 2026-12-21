@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading.Channels;
 using FileShare.Crypto;
@@ -90,7 +91,10 @@ public sealed class V2Routes
             throw AppError.BadRequest("No files provided");
         }
 
+        var sessionId = Guid.NewGuid().ToString();
+
         // 占用唯一的会话槽位。
+        SessionStateV2.PendingState? pendingState = null;
         await _state.SessionLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -98,14 +102,13 @@ public sealed class V2Routes
             {
                 throw AppError.WithMessage(HttpStatusCode.Conflict, "Blocked by another session");
             }
-            _state.Session = new SessionStateV2.PendingState();
+            pendingState = new SessionStateV2.PendingState { SenderIp = clientInfo.Ip };
+            _state.Session = pendingState;
         }
         finally
         {
             _state.SessionLock.Release();
         }
-
-        var sessionId = Guid.NewGuid().ToString();
         // 用 try/finally 在异常 / 取消时清理 pending 槽位，对应 Rust 端 PendingSessionGuard。
         bool armed = true;
         try
@@ -120,7 +123,25 @@ public sealed class V2Routes
             };
             await _state.EventTx.Writer.WriteAsync(prepareEvent, ct).ConfigureAwait(false);
 
-            var decision = await prepareEvent.DecisionTx.Task.ConfigureAwait(false);
+            // 等待应用决策期间同时监听发送端断开（取消 / 退出）与服务停止：
+            // 发送端断开时不再无限挂起，finally 会清理 pending 槽位并发出 PrepareUploadAborted。
+            using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, pendingState!.CancelSource.Token);
+            var decisionTask = prepareEvent.DecisionTx.Task;
+            var disconnectTask = WaitForPeerDisconnectAsync(clientInfo.ClientSocket, waitCts.Token);
+            var cancelTask = Task.Delay(Timeout.Infinite, waitCts.Token);
+            var completed = await Task.WhenAny(decisionTask, disconnectTask, cancelTask).ConfigureAwait(false);
+            waitCts.Cancel();
+
+            if (completed != decisionTask)
+            {
+                var peerDisconnected = completed == disconnectTask && await disconnectTask.ConfigureAwait(false);
+                try { await cancelTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+                throw new OperationCanceledException(peerDisconnected ? "发送端在接收确认前取消" : "接收确认已取消");
+            }
+
+            try { await disconnectTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            try { await cancelTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            var decision = await decisionTask.ConfigureAwait(false);
 
             HashSet<string> acceptedIds = decision switch
             {
@@ -171,13 +192,20 @@ public sealed class V2Routes
         }
         finally
         {
-            if (armed)
+            try
             {
-                await ClearPendingSessionAsync().ConfigureAwait(false);
-                // 通知应用：prepare-upload 已中止。
-                await _state.EventTx.Writer.WriteAsync(
-                    new ServerEventV2.PrepareUploadAborted { SessionId = sessionId }, CancellationToken.None)
-                    .ConfigureAwait(false);
+                if (armed)
+                {
+                    await ClearPendingSessionAsync().ConfigureAwait(false);
+                    // 通知应用：prepare-upload 已中止。
+                    await _state.EventTx.Writer.WriteAsync(
+                        new ServerEventV2.PrepareUploadAborted { SessionId = sessionId }, CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                pendingState?.CancelSource.Dispose();
             }
         }
     }
@@ -258,43 +286,70 @@ public sealed class V2Routes
     public async Task<IHttpResponse> CancelAsync(
         IReadOnlyDictionary<string, string> query, RequestClientInfo clientInfo, CancellationToken ct = default)
     {
-        if (query.TryGetValue("sessionId", out var sessionId))
+        var hasSessionId = query.TryGetValue("sessionId", out var sessionId) && !string.IsNullOrEmpty(sessionId);
+        var cancelledActive = false;
+        var cancelReceived = false;
+
+        await _state.SessionLock.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            bool cancelled;
-            await _state.SessionLock.WaitAsync(ct).ConfigureAwait(false);
-            try
+            if (_state.Session is SessionStateV2.ActiveState active)
             {
-                if (_state.Session is SessionStateV2.ActiveState active
-                    && active.Session.SessionId == sessionId
-                    && active.Session.SenderIp.Equals(clientInfo.Ip))
+                if (hasSessionId && active.Session.SessionId == sessionId && active.Session.SenderIp.Equals(clientInfo.Ip))
                 {
                     _state.Session = null;
-                    cancelled = true;
+                    cancelledActive = true;
                 }
-                else
+                else if (hasSessionId)
                 {
-                    cancelled = false;
+                    cancelReceived = true;
                 }
             }
-            finally
+            else if (_state.Session is SessionStateV2.PendingState pending)
             {
-                _state.SessionLock.Release();
+                // prepare-upload 等待确认期间发送端还不知道 sessionId（它随响应返回），
+                // 官方客户端取消时可能直接 POST /cancel（不带 sessionId）；只允许同一发送方 IP 撤销。
+                // 取消源触发后 PrepareUploadAsync 会退出等待，并在 finally 清槽 + 发出 PrepareUploadAborted。
+                if (pending.SenderIp.Equals(clientInfo.Ip))
+                {
+                    try
+                    {
+                        pending.CancelSource.Cancel();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // 路由刚好退出并释放了取消源
+                    }
+                }
+                else if (hasSessionId)
+                {
+                    cancelReceived = true;
+                }
             }
-
-            if (cancelled)
+            else if (hasSessionId)
             {
-                await _state.EventTx.Writer.WriteAsync(
-                    new ServerEventV2.SessionEnd { SessionId = sessionId, Reason = SessionEndReasonV2.Cancelled },
-                    ct).ConfigureAwait(false);
-            }
-            else
-            {
-                // 不是我方的接收会话：可能是远端取消我方正在发起的发送会话。
-                await _state.EventTx.Writer.WriteAsync(
-                    new ServerEventV2.CancelReceived { Ip = clientInfo.Ip, SessionId = sessionId },
-                    ct).ConfigureAwait(false);
+                cancelReceived = true;
             }
         }
+        finally
+        {
+            _state.SessionLock.Release();
+        }
+
+        if (cancelledActive && hasSessionId)
+        {
+            await _state.EventTx.Writer.WriteAsync(
+                new ServerEventV2.SessionEnd { SessionId = sessionId!, Reason = SessionEndReasonV2.Cancelled },
+                ct).ConfigureAwait(false);
+        }
+        else if (cancelReceived && hasSessionId)
+        {
+            // 不是我方的接收会话：可能是远端取消我方正在发起的发送会话。
+            await _state.EventTx.Writer.WriteAsync(
+                new ServerEventV2.CancelReceived { Ip = clientInfo.Ip, SessionId = sessionId! },
+                ct).ConfigureAwait(false);
+        }
+
         return new EmptyResponse(HttpStatusCode.OK);
     }
 
@@ -352,6 +407,48 @@ public sealed class V2Routes
     private static AppError InvalidTokenError() =>
         AppError.WithMessage(HttpStatusCode.Forbidden, "Invalid token or IP address");
 
+    /// <summary>
+    /// 等待发送端在接收确认前断开连接。使用 <see cref="SocketFlags.Peek"/> 不消费任何字节：
+    /// prepare-upload 请求体已读完并等待确认时，客户端本不应再发送数据；一旦套接字可读
+    /// （FIN 返回 0、TLS close_notify 有数据或 RST 异常）即说明发送端已取消 / 断开。
+    /// </summary>
+    private static async Task<bool> WaitForPeerDisconnectAsync(Socket? socket, CancellationToken ct)
+    {
+        if (socket is null)
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 已做出决策或服务停止
+            }
+
+            return false;
+        }
+
+        var probe = new byte[1];
+        try
+        {
+            _ = await socket.ReceiveAsync(probe.AsMemory(), SocketFlags.Peek, ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionAborted
+                                           or SocketError.Shutdown or SocketError.NotConnected)
+        {
+            return true;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>从请求体读取 DTO；类型信息来自源生成上下文，AOT 下无反射。</summary>
     private static async Task<T> ReadJsonAsync<T>(Stream body, CancellationToken ct)
     {
@@ -373,6 +470,9 @@ public sealed class RequestClientInfo
     public IPAddress Ip { get; init; } = IPAddress.None;
     /// <summary>客户端证书 DER 字节（仅 TLS）。</summary>
     public byte[]? Cert { get; init; }
+
+    /// <summary>承载当前 HTTP 请求的客户端套接字（仅真实服务器设置），用于检测发送端在等待确认时断开。</summary>
+    public Socket? ClientSocket { get; init; }
 
     /// <summary>证书指纹（SHA-256 大写十六进制）；非 TLS 时为 null。</summary>
     public string? CertFingerprint =>

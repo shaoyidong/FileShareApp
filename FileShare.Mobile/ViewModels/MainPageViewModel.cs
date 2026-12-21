@@ -125,7 +125,7 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
             loggerFactory.CreateLogger<DeviceListViewModel>());
         TransferList = new TransferListViewModel(
             _serviceManager, alertService, fileTransferService, settingsService, DeviceList, this, _localDeviceId,
-            loggerFactory.CreateLogger<TransferListViewModel>());
+            loggerFactory.CreateLogger<TransferListViewModel>(), _localSendHost);
         Sender = new SendViewModel(
             _serviceManager, alertService, fileTransferService, filePickerService, localSendHost, DeviceList, TransferList, this,
             loggerFactory.CreateLogger<SendViewModel>());
@@ -327,7 +327,30 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
     [RelayCommand]
     private void CancelPendingShare() => _shareCoordinator?.Clear();
 
-    private void OnPendingShareChanged() => RunOnUiThread(RefreshPendingShare);
+    private void OnPendingShareChanged() => RunOnUiThread(() =>
+    {
+        RefreshPendingShare();
+        if (_pendingShare is not null)
+        {
+            // 从设置页等其它标签页分享 / 打开方式回到本应用时，自动切到设备页展示待发送卡片
+            SafeFireAndForget.Run(NavigateToMainTabAsync);
+        }
+    });
+
+    private async Task NavigateToMainTabAsync()
+    {
+        try
+        {
+            if (Shell.Current is not null)
+            {
+                await Shell.Current.GoToAsync("//MainPage");
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            _logger.LogDebug(ex, "切换到设备页展示待发送内容失败");
+        }
+    }
 
     private void RefreshPendingShare()
     {

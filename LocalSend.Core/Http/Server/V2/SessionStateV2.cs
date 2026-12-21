@@ -1,4 +1,5 @@
 using System.Net;
+using System.Threading;
 using LocalSend.Core.Model;
 
 namespace LocalSend.Core.Http.Server.V2;
@@ -58,7 +59,14 @@ public class UploadSessionV2
 /// </summary>
 public abstract class SessionStateV2
 {
-    public sealed class PendingState : SessionStateV2 { }
+    public sealed class PendingState : SessionStateV2
+    {
+        /// <summary>发起 prepare-upload 的客户端 IP；/cancel 只允许同一发送方撤销。</summary>
+        public IPAddress SenderIp { get; init; } = IPAddress.None;
+
+        /// <summary>发送端显式 /cancel 时取消 prepare-upload 等待（对应 Rust 端 PendingSessionV2.cancel）。</summary>
+        public CancellationTokenSource CancelSource { get; } = new();
+    }
     public sealed class ActiveState : SessionStateV2
     {
         public UploadSessionV2 Session { get; set; } = new();
