@@ -1,5 +1,7 @@
 using FileShare.Core.Services;
 
+using System;
+
 using Microsoft.Maui.ApplicationModel;
 
 namespace FileShare.Mobile.Services;
@@ -21,7 +23,8 @@ public class IosPermissionService : IPermissionService
             
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is PermissionException or FeatureNotSupportedException
+                                       or InvalidOperationException or NotSupportedException)
         {
             return false;
         }
@@ -39,7 +42,8 @@ public class IosPermissionService : IPermissionService
             
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is PermissionException or FeatureNotSupportedException
+                                       or InvalidOperationException or NotSupportedException)
         {
             return false;
         }

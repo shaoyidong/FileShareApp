@@ -146,7 +146,8 @@ public sealed class LocalSendSender
                 _logger?.LogInformation("LocalSend 发送已取消: → {Alias} ({Endpoint})", peer.Alias, endpoint);
                 return new LocalSendSendResult(false, "已取消");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException
+                                           or System.Security.Authentication.AuthenticationException or ClientError)
             {
                 var message = pinned?.Error ?? ex.Message;
                 _logger?.LogWarning("LocalSend 证书校验失败: {Alias} ({Endpoint}) {Message}", peer.Alias, endpoint, message);

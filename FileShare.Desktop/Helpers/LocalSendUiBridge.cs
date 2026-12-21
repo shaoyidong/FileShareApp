@@ -161,13 +161,6 @@ public sealed class LocalSendUiBridge : ILocalSendUiBridge
             : ExternalReceiveDecision.Declined;
     }
 
-    /// <inheritdoc />
-    public void CancelReceiveRequest(string requestId)
-    {
-        // 桌面端确认窗由 DialogService 管理生命周期；发送端取消时主列表会更新为已取消，
-        // 用户关闭/超时后确认窗自行结束。
-    }
-
     /// <summary>弹接收确认窗（60 秒无操作由 DialogService 自动关闭），把用户选择映射为接收决策。</summary>
     private async Task<ExternalReceiveDecision> ShowConfirmDialogAsync(
         Window owner, ExternalReceiveRequest request, FileTransferInfo transfer)

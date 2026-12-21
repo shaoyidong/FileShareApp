@@ -125,6 +125,7 @@ internal static class CommandCatalog
 
     private static Dictionary<string, CommandDefinition> BuildCommands()
     {
+#pragma warning disable CA1861 // 不要将常量数组作为参数
         var list = new[]
         {
             new CommandDefinition(
@@ -321,6 +322,7 @@ internal static class CommandCatalog
                 AllowedFlags = new[] { "--keep" }
             }
         };
+#pragma warning restore CA1861 // 不要将常量数组作为参数
 
         return list.ToDictionary(item => item.Name, StringComparer.Ordinal);
     }
@@ -562,7 +564,7 @@ internal sealed class CommandArgs
     public string? GetString(string option)
     {
         var value = _parsed.GetValue(option);
-        return value is null ? null : value.Trim();
+        return value?.Trim();
     }
 
     public IReadOnlyList<string> GetStrings(string option) => _parsed.GetValues(option);

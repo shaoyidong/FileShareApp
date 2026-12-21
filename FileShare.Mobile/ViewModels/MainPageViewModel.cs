@@ -94,10 +94,7 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         _shareCoordinator = shareCoordinator;
 
         // 系统「分享 / 打开方式」传入的内容：显示待发送卡片，点设备卡片直接发送
-        if (_shareCoordinator is not null)
-        {
-            _shareCoordinator.Changed += OnPendingShareChanged;
-        }
+        _shareCoordinator?.Changed += OnPendingShareChanged;
         RefreshPendingShare();
 
         // 保存本地设备信息

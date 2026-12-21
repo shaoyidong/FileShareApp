@@ -105,7 +105,7 @@ public class DatabaseService : IDatabaseService
 
             connection.Execute($"ALTER TABLE {table} ADD COLUMN {column} {definition};");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or IOException)
         {
             _logger.LogError(ex, "Failed to add column {Column} to table {Table}", column, table);
             // 迁移失败不应阻止应用启动：旧库仍可读写（只是缺少新字段）

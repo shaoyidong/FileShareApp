@@ -13,15 +13,12 @@ internal static class HistoryCommand
         var databasePath = Path.Combine(ctx.DataDir, "fileshare.db");
         var database = new DatabaseService(databasePath, ctx.LoggerFactory);
 
-        switch (action)
+        return action switch
         {
-            case "list":
-                return await RunListAsync(ctx, database).ConfigureAwait(false);
-            case "clear":
-                return await RunClearAsync(ctx, database).ConfigureAwait(false);
-            default:
-                throw new CliUsageException($"未知子命令: {action}（可用: list | clear）");
-        }
+            "list" => await RunListAsync(ctx, database).ConfigureAwait(false),
+            "clear" => await RunClearAsync(ctx, database).ConfigureAwait(false),
+            _ => throw new CliUsageException($"未知子命令: {action}（可用: list | clear）"),
+        };
     }
 
     private static async Task<int> RunListAsync(CliContext ctx, DatabaseService database)

@@ -36,7 +36,7 @@ internal static class SettingsCommand
         }
     }
 
-    private static void ApplySet(CliContext ctx, IAppSettingsService service, string settingsPath)
+    private static void ApplySet(CliContext ctx, JsonAppSettingsService service, string settingsPath)
     {
         var positionals = ctx.Parsed.Positionals;
         var pairCount = positionals.Count - 1;

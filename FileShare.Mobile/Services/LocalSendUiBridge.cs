@@ -100,17 +100,16 @@ public sealed class LocalSendUiBridge : ILocalSendUiBridge
             }
         });
 
-        var completed = await Task.WhenAny(tcs.Task, Task.Delay(ConfirmTimeout)).ConfigureAwait(false);
-        return completed == tcs.Task
-            ? await tcs.Task.ConfigureAwait(false)
-            : ExternalReceiveDecision.Declined;
-    }
+        using var timeoutCts = new CancellationTokenSource();
+        var timeoutTask = Task.Delay(ConfirmTimeout, timeoutCts.Token);
+        var completed = await Task.WhenAny(tcs.Task, timeoutTask).ConfigureAwait(false);
+        if (completed == tcs.Task)
+        {
+            timeoutCts.Cancel();
+            return await tcs.Task.ConfigureAwait(false);
+        }
 
-    public void CancelReceiveRequest(string requestId)
-    {
-        // 原生 DisplayAlert 弹出后无法由代码改写内容或关闭；
-        // 发送方取消的终态由传输列表上报（Cancelled + 发送方已取消）并在列表/toast 中提示，
-        // 协议层也已拒绝该会话，用户之后即使点「接收」也不会生效。
+        return ExternalReceiveDecision.Declined;
     }
 
     public void ReportTransfer(ExternalTransferUpdate update)

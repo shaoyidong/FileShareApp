@@ -18,7 +18,7 @@ public partial class TcpFileTransferService
     /// 处理发送文件请求。等待用户确认期间同时监听发送端是否断开（发送端取消/退出），
     /// 断开时立即以「发送方已取消」收尾并释放待确认状态，接收端不再停留在可接受状态。
     /// </summary>
-    private async Task HandleSendFileRequest(Stream stream, TransferRequest request, CancellationToken cancellationToken = default, Socket? peerSocket = null)
+    private async Task HandleSendFileRequest(Stream stream, TransferRequest request, Socket? peerSocket = null, CancellationToken cancellationToken = default)
     {
         var transferInfo = new FileTransferInfo
         {

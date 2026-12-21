@@ -95,8 +95,11 @@ internal static class MdnsCodec
 
             return msg;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is EndOfStreamException or IOException or ArgumentException
+                                       or InvalidDataException or FormatException or DecoderFallbackException
+                                       or IndexOutOfRangeException)
         {
+            // 畸形 / 截断的 mDNS 报文按无法解析处理
             return null;
         }
     }

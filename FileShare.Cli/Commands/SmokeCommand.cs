@@ -176,7 +176,7 @@ internal static class SmokeCommand
             }
 
             var expectedPath = Path.Combine(recvDirs.GetDocumentsDirectory(), fileName);
-            var savedPath = await WaitForFileAsync(expectedPath, cancellationToken, 4000).ConfigureAwait(false);
+            var savedPath = await WaitForFileAsync(expectedPath, 4000, cancellationToken).ConfigureAwait(false);
             var savedBytes = await File.ReadAllBytesAsync(savedPath, cancellationToken).ConfigureAwait(false);
             if (!SHA256.HashData(savedBytes).AsSpan().SequenceEqual(originalHash))
             {
@@ -301,8 +301,8 @@ internal static class SmokeCommand
 
             var savedText = Path.Combine(recvFilesDir, "smoke-folder", "a.txt");
             var savedBinary = Path.Combine(recvFilesDir, "smoke-folder", "sub", "b.bin");
-            await WaitForFileAsync(savedText, cancellationToken, 4000).ConfigureAwait(false);
-            await WaitForFileAsync(savedBinary, cancellationToken, 4000).ConfigureAwait(false);
+            await WaitForFileAsync(savedText, 4000, cancellationToken).ConfigureAwait(false);
+            await WaitForFileAsync(savedBinary, 4000, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(await File.ReadAllTextAsync(savedText, cancellationToken).ConfigureAwait(false), "hello folder", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("文件夹内文本文件内容不一致");
@@ -400,10 +400,10 @@ internal static class SmokeCommand
             }
 
             await WaitUntilAsync(
-                () => recvCompletions.Any(item => item.Info.IsMessage && item.Info.MessageText == text),
-                cancellationToken,
+                () => recvCompletions.Any(item => item.Info.IsMessage && item.Info.MessageText == text),                
                 4000,
-                "接收端未收到文本消息完成事件").ConfigureAwait(false);
+                "接收端未收到文本消息完成事件",
+                cancellationToken).ConfigureAwait(false);
 
             await WaitForHistoryAsync(
                 recvDb,
@@ -532,7 +532,7 @@ internal static class SmokeCommand
         }
 
         var expectedPath = Path.Combine(filesDir, fileName);
-        var savedPath = await WaitForFileAsync(expectedPath, cancellationToken, 5000).ConfigureAwait(false);
+        var savedPath = await WaitForFileAsync(expectedPath, 5000, cancellationToken).ConfigureAwait(false);
         var savedBytes = await File.ReadAllBytesAsync(savedPath, cancellationToken).ConfigureAwait(false);
         if (!SHA256.HashData(savedBytes).AsSpan().SequenceEqual(originalHash))
         {
@@ -547,10 +547,10 @@ internal static class SmokeCommand
         }
 
         await WaitUntilAsync(
-            () => bridge.Messages.Any(item => item.Message == message),
-            cancellationToken,
+            () => bridge.Messages.Any(item => item.Message == message),            
             5000,
-            "接收端未捕获 LocalSend 文本消息").ConfigureAwait(false);
+            "接收端未捕获 LocalSend 文本消息",
+            cancellationToken).ConfigureAwait(false);
 
         await WaitForHistoryAsync(
             recvDb,
@@ -651,7 +651,7 @@ internal static class SmokeCommand
         return joined.Length == 0 ? string.Empty : $"（{joined}）";
     }
 
-    private static async Task<string> WaitForFileAsync(string path, CancellationToken cancellationToken, int timeoutMs)
+    private static async Task<string> WaitForFileAsync(string path, int timeoutMs, CancellationToken cancellationToken)
     {
         var deadline = Environment.TickCount64 + timeoutMs;
         while (Environment.TickCount64 < deadline)
@@ -668,7 +668,7 @@ internal static class SmokeCommand
     }
 
     private static async Task WaitForHistoryAsync(
-        IDatabaseService database,
+        DatabaseService database,
         Func<IReadOnlyList<ReceiveHistoryEntity>, bool> predicate,
         CancellationToken cancellationToken,
         int timeoutMs = 4000)
@@ -692,10 +692,10 @@ internal static class SmokeCommand
     }
 
     private static async Task WaitUntilAsync(
-        Func<bool> predicate,
-        CancellationToken cancellationToken,
+        Func<bool> predicate,        
         int timeoutMs,
-        string timeoutMessage)
+        string timeoutMessage,
+        CancellationToken cancellationToken)
     {
         var deadline = Environment.TickCount64 + timeoutMs;
         while (!predicate())

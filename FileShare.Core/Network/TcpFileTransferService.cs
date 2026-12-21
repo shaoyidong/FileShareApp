@@ -57,7 +57,7 @@ public partial class TcpFileTransferService : IFileTransferService
     private readonly TlsTransferChannel _tls;
     private readonly ReceiveFileStore _fileStore;
     private readonly ILogger<TcpFileTransferService> _logger;
-    private readonly object _activeTransfersGate = new();
+    private readonly Lock _activeTransfersGate = new();
     private int _activeTransfers; // 当前活跃传输数量（受 _activeTransfersGate 保护）
     private TaskCompletionSource? _idleSignal; // 活跃传输归零时完成，用于优雅关闭的异步唤醒
     private long _totalBytesSent; // 累计发送字节数
@@ -387,6 +387,8 @@ public partial class TcpFileTransferService : IFileTransferService
                 continue;
             }
 
+            TcpSocketConfigurator.ConfigureAccepted(client.Client);
+
             // 注意：这里不把 cancellationToken 传给 Task.Run。若令牌在排队期间已取消，
             // 委托不会执行，finally 中的 lease.Dispose 也不会运行，导致连接名额泄漏。
             _ = Task.Run(async () =>
@@ -438,7 +440,6 @@ public partial class TcpFileTransferService : IFileTransferService
     /// </summary>
     private async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
     {
-        string? senderId = null;
         string? transferId = null;
         EnterActiveTransfer();
         try
@@ -496,7 +497,7 @@ public partial class TcpFileTransferService : IFileTransferService
                                     break;
                                 }
 
-                                senderId = request.SenderId;
+                                string? senderId = request.SenderId;
                                 transferId = request.TransferId;
 
                                 // TLS 后置 TOFU 校验：握手时未知对端身份，读出首条请求拿到 SenderId 后再校验其证书指纹。
@@ -514,7 +515,7 @@ public partial class TcpFileTransferService : IFileTransferService
                                 switch (request.Type)
                                 {
                                     case TransferRequestType.SendFileRequest:
-                                        await HandleSendFileRequest(stream, request, cancellationToken, client.Client).ConfigureAwait(false);
+                                        await HandleSendFileRequest(stream, request, client.Client, cancellationToken).ConfigureAwait(false);
                                         break;
                                     case TransferRequestType.SendFileData:
                                         if (!await HandleFileData(stream, request, cancellationToken).ConfigureAwait(false))

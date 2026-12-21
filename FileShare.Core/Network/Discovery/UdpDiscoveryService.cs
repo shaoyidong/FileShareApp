@@ -153,10 +153,16 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
             if (_mode == UdpDiscoveryMode.Multicast)
             {
                 JoinMulticastGroups(_udpClient);
-                try { _udpClient.Ttl = 1; } catch (Exception ex) { _logger.LogDebug(ex, "设置组播 TTL 失败（部分平台不支持）"); }
+                try { _udpClient.Ttl = 1; }
+                catch (Exception ex) when (ex is SocketException or ObjectDisposedException
+                                               or PlatformNotSupportedException or NotSupportedException)
+                {
+                    _logger.LogDebug(ex, "设置组播 TTL 失败（部分平台不支持）");
+                }
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or UnauthorizedAccessException or InvalidOperationException
+                                       or PlatformNotSupportedException or ObjectDisposedException or IOException)
         {
             _logger.LogError(ex, "绑定 UDP 发现端口 {Port} 失败，发现服务不可用", _port);
             _udpClient?.Dispose();
@@ -450,7 +456,11 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
             // 这是系统省电策略的预期行为，不该每次公告都刷 Warning 掩盖真正的网络故障。
             _logger.LogDebug(ex, "发送发现数据包失败（后台网络受限，忽略）");
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 服务停止时取消公告循环属于正常流程
+        }
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException or IOException or InvalidOperationException)
         {
             _logger.LogWarning(ex, "发送发现数据包失败");
         }
@@ -483,7 +493,7 @@ public sealed class UdpDiscoveryService : IDeviceDiscoveryService
             var data = BuildAnnouncePacket();
             await SendLockedAsync(data, remoteEndPoint, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException or IOException or InvalidOperationException)
         {
             _logger.LogWarning(ex, "发送回应失败");
         }

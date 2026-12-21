@@ -69,7 +69,7 @@ internal sealed class CliContext
 /// <summary>NDJSON / 人读事件流输出器（线程安全，逐行刷新）。</summary>
 internal sealed class EventStream
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly bool _json;
 
     public EventStream(bool json)
@@ -100,7 +100,7 @@ internal sealed class EventStream
 /// <summary>完成项计数器：收到指定数量的成功项（文件或文本消息）时触发完成信号。</summary>
 internal sealed class CompletionWaiter
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly int? _target;
     private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _count;

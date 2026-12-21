@@ -516,9 +516,9 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
         {
             _server?.Dispose();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is ObjectDisposedException or SocketException or InvalidOperationException)
         {
-            // 忽略
+            // 忽略：释放竞态 / 已停止
         }
 
         _multicast = null;

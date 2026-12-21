@@ -6,7 +6,9 @@ using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Storage;
 using Serilog;
 
+#pragma warning disable IDE0130 // 命名空间与文件夹结构不匹配
 namespace FileShare.Mobile.Services;
+#pragma warning restore IDE0130 // 命名空间与文件夹结构不匹配
 
 /// <summary>
 /// 处理系统「分享」（ACTION_SEND / ACTION_SEND_MULTIPLE）与「打开方式」（ACTION_VIEW）传入的文件 / 文本：
@@ -41,8 +43,7 @@ internal static class ExternalShareIntentHandler
         intent.RemoveExtra(Intent.ExtraStream);
         intent.RemoveExtra(Intent.ExtraText);
 
-        var coordinator = IPlatformApplication.Current?.Services?.GetService(typeof(ExternalShareCoordinator)) as ExternalShareCoordinator;
-        if (coordinator is null)
+        if (IPlatformApplication.Current?.Services?.GetService(typeof(ExternalShareCoordinator)) is not ExternalShareCoordinator coordinator)
         {
             return;
         }
@@ -121,7 +122,7 @@ internal static class ExternalShareIntentHandler
         string.Equals(scheme, ContentResolver.SchemeContent, StringComparison.OrdinalIgnoreCase)
         || string.Equals(scheme, "file", StringComparison.OrdinalIgnoreCase);
 
-    private static PendingShare? PreparePayload(IReadOnlyList<Android.Net.Uri> uris, string? text)
+    private static PendingShare? PreparePayload(List<Android.Net.Uri> uris, string? text)
     {
         var files = new List<PendingShareFile>();
         string? cacheRoot = null;

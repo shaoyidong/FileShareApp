@@ -20,7 +20,7 @@ internal sealed class ConnectionLimiter
 
     private readonly int _maxTotal;
     private readonly int _maxPerIp;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<IPAddress, int> _perIp = new();
     private int _total;
 

@@ -20,10 +20,7 @@ public sealed class HistoryPager
     public HistoryPager(IFileShareServiceManager serviceManager, int pageSize = DefaultPageSize)
     {
         _serviceManager = serviceManager ?? throw new ArgumentNullException(nameof(serviceManager));
-        if (pageSize <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(pageSize));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
 
         _pageSize = pageSize;
     }

@@ -40,7 +40,7 @@ public sealed class V2Routes
 
         // TLS 下只信任带有效客户端证书的注册（指纹不可伪造）。
         bool fingerprintValid = clientInfo.CertFingerprint == null
-            || payload.Fingerprint.ToUpperInvariant() == clientInfo.CertFingerprint;
+            || payload.Fingerprint.Equals(clientInfo.CertFingerprint, StringComparison.InvariantCultureIgnoreCase);
 
         if (fingerprintValid)
         {

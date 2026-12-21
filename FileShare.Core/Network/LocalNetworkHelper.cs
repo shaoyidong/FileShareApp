@@ -81,7 +81,9 @@ public static class LocalNetworkHelper
                     Publish(fresh);
                 }
             }
-            catch
+            catch (Exception ex) when (ex is SocketException or NetworkInformationException
+                                           or PlatformNotSupportedException or InvalidOperationException
+                                           or UnauthorizedAccessException or NotSupportedException)
             {
                 // 刷新失败保留旧值；后台任务异常必须吞掉，避免变成 Unobserved
             }

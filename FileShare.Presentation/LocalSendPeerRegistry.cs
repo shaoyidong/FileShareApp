@@ -8,7 +8,7 @@ namespace FileShare.Presentation;
 /// </summary>
 public sealed class LocalSendPeerRegistry
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, LocalSendPeer> _peers = new(StringComparer.Ordinal);
 
     /// <summary>当前登记的对端数量。</summary>

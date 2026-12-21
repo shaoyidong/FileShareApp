@@ -202,7 +202,7 @@ internal static class SendCommand
         AppSettings settings,
         int? localPortOverride,
         int? parallelOverride,
-        IReadOnlyList<string> filePaths,
+        string[] filePaths,
         IReadOnlyList<string> folderPaths,
         string? text,
         CancellationToken cancellationToken)
@@ -283,7 +283,7 @@ internal static class SendCommand
             var items = new List<SendItemResult>();
             var overallOk = true;
 
-            if (filePaths.Count > 0)
+            if (filePaths.Length > 0)
             {
                 var before = SnapshotCompletions(completions, completionGate);
                 var filesOk = await manager
@@ -299,11 +299,11 @@ internal static class SendCommand
                 foreach (var filePath in filePaths)
                 {
                     var name = Path.GetFileName(filePath);
-                    var record = newCompletions.LastOrDefault(item =>
+                    var (info, message) = newCompletions.LastOrDefault(item =>
                         !item.Info.IsMessage && string.Equals(item.Info.FileName, name, StringComparison.Ordinal));
-                    var success = record.Info is not null
-                        ? record.Info.Status == TransferStatus.Completed
-                        : filePaths.Count == 1 && filesOk;
+                    var success = info is not null
+                        ? info.Status == TransferStatus.Completed
+                        : filePaths.Length == 1 && filesOk;
                     items.Add(new SendItemResult
                     {
                         Kind = "file",
@@ -311,7 +311,7 @@ internal static class SendCommand
                         Path = Path.GetFullPath(filePath),
                         Size = new FileInfo(filePath).Length,
                         Success = success,
-                        Error = success ? null : record.Message ?? "发送失败"
+                        Error = success ? null : message ?? "发送失败"
                     });
                 }
 
@@ -358,15 +358,15 @@ internal static class SendCommand
                     .SendTextMessageAsync(text, targetDevice, cancellationToken)
                     .ConfigureAwait(false);
                 var newCompletions = NewCompletions(completions, completionGate, before);
-                var record = newCompletions.LastOrDefault(item => item.Info.IsMessage);
-                var success = textOk && (record.Info is null || record.Info.Status == TransferStatus.Completed);
+                var (info, message) = newCompletions.LastOrDefault(item => item.Info.IsMessage);
+                var success = textOk && (info is null || info.Status == TransferStatus.Completed);
                 items.Add(new SendItemResult
                 {
                     Kind = "text",
                     Name = SummarizeText(text),
                     Size = Encoding.UTF8.GetByteCount(text),
                     Success = success,
-                    Error = success ? null : record.Message ?? "发送失败"
+                    Error = success ? null : message ?? "发送失败"
                 });
 
                 if (!success)

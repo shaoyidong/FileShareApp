@@ -19,7 +19,7 @@ internal static class HttpResponseExtensions
     {
         var status = (ushort)res.StatusCode;
         var body = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
-        string? message = null;
+        string? message;
         try
         {
             var err = LsJson.Deserialize<ErrorResponse>(body);

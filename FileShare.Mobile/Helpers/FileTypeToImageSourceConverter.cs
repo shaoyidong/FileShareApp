@@ -32,8 +32,11 @@ namespace FileShare.Mobile.Helpers
                             {
                                 return new Microsoft.Maui.Controls.ImageSourceConverter().ConvertFrom(fullPath) ?? FluentUI.document_24_regular;
                             }
-                            catch
+                            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException
+                                                           or NotSupportedException or NotImplementedException
+                                                           or IOException or UriFormatException)
                             {
+                                // 图片解码失败（格式不支持/文件损坏）时退回文件类型图标
                                 return GetFileIconKey(extension);
                             }
                         }

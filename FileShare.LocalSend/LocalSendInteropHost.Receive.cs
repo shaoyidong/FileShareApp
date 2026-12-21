@@ -104,11 +104,7 @@ public sealed partial class LocalSendInteropHost
                 decision = _uiBridge is null
                     ? ExternalReceiveDecision.AcceptOnce // 无界面宿主（测试）保持原行为
                     : await _uiBridge.ConfirmReceiveAsync(new ExternalReceiveRequest(
-                        senderId, senderName, description, totalSize, saveDirectory)
-                    {
-                        RequestId = prepare.SessionId,
-                        TransferIds = pendingState.Items.Select(item => item.TransferId).ToList()
-                    }).ConfigureAwait(false);
+                        senderId, senderName, description, totalSize, saveDirectory)).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -171,8 +167,6 @@ public sealed partial class LocalSendInteropHost
         {
             return;
         }
-
-        _uiBridge?.CancelReceiveRequest(sessionId);
 
         foreach (var item in state.Items)
         {

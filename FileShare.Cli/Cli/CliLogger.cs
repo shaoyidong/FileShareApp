@@ -92,7 +92,7 @@ internal sealed class CliLoggerFactory : ILoggerFactory
 /// <summary>线程安全的 stderr 写入器（多线程日志不会互相插行）。</summary>
 internal static class CliStderr
 {
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
 
     public static void Write(string line)
     {

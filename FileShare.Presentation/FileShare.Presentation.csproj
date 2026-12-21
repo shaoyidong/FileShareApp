@@ -11,7 +11,7 @@
   <ItemGroup>
     <!-- MVVM 基座（ObservableObject）与 i18n（Loc.Get / Loc.F）：桌面端与移动端共用同一版本 -->
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
     <PackageReference Include="Shyd.Prism.Core" Version="1.1.0" />
   </ItemGroup>
 

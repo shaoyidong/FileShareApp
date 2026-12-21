@@ -153,6 +153,8 @@ public sealed class LocalSendServer : IDisposable
                     continue;
                 }
 
+                AcceptedSocketConfigurator.ConfigureAccepted(client.Client);
+
                 // 不向 Task.Run 传取消令牌：若令牌已取消，委托不会执行，permit 与 client 将无人释放。
                 _ = Task.Run(async () =>
                 {
@@ -286,8 +288,6 @@ public sealed class LocalSendServer : IDisposable
         using var clientScope = client;
         try
         {
-            client.NoDelay = true;
-
             Stream stream = client.GetStream();
             byte[]? clientCertDer = null;
 
@@ -540,7 +540,7 @@ public sealed class LocalSendServer : IDisposable
         return NotFound();
     }
 
-    private static IHttpResponse NotFound() => new EmptyResponse(HttpStatusCode.NotFound);
+    private static EmptyResponse NotFound() => new EmptyResponse(HttpStatusCode.NotFound);
 }
 
 /// <summary>纯文本响应。</summary>

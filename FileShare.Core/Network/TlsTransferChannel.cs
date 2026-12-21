@@ -82,7 +82,9 @@ internal sealed class TlsTransferChannel
             {
                 context = SslStreamCertificateContext.Create(certificate!, additionalCertificates: null, offline: true);
             }
-            catch (Exception ctxEx)
+            catch (Exception ctxEx) when (ctxEx is System.Security.Cryptography.CryptographicException
+                                              or ArgumentException or InvalidOperationException
+                                              or NotSupportedException or PlatformNotSupportedException)
             {
                 logger.LogDebug(ctxEx, "创建证书上下文失败，将直接使用证书进行握手");
             }
@@ -90,7 +92,10 @@ internal sealed class TlsTransferChannel
             logger.LogInformation("TLS 加密传输已启用");
             return new TlsTransferChannel(true, logger, fingerprintStore, certificate, context);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or IOException
+                                       or UnauthorizedAccessException or InvalidOperationException
+                                       or PlatformNotSupportedException or System.Security.SecurityException
+                                       or FormatException)
         {
             // TLS 初始化失败不应阻断文件传输服务启动，降级为裸 TCP
             logger.LogError(ex, "TLS 初始化失败，降级为裸 TCP");
@@ -213,7 +218,9 @@ internal sealed class TlsTransferChannel
             CertVerifier.VerifyCertFromDer(cert2.RawData, null);
             return _fingerprintStore!.ValidateAndStore(senderId, cert2);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException
+                                       or InvalidOperationException or IOException or ArgumentException
+                                       or Org.BouncyCastle.Security.Certificates.CertificateException)
         {
             _logger.LogWarning(ex, "后置校验对端证书失败（设备 {DeviceId}）", senderId);
             return false;
@@ -276,7 +283,9 @@ internal sealed class TlsTransferChannel
             CertVerifier.VerifyCertFromDer(cert2.RawData, null);
             return _fingerprintStore!.ValidateAndStore(remoteDeviceId, cert2);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException
+                                       or InvalidOperationException or IOException or ArgumentException
+                                       or Org.BouncyCastle.Security.Certificates.CertificateException)
         {
             _logger.LogWarning(ex, "校验远端证书失败（设备 {DeviceId}）", remoteDeviceId);
             return false;

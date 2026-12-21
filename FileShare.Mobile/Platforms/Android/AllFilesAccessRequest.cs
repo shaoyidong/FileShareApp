@@ -4,7 +4,9 @@ using Android.Content;
 using Android.Provider;
 using Microsoft.Maui.ApplicationModel;
 
+#pragma warning disable IDE0130 // 命名空间与文件夹结构不匹配
 namespace FileShare.Mobile.Services;
+#pragma warning restore IDE0130 // 命名空间与文件夹结构不匹配
 
 /// <summary>
 /// Android 11+「所有文件访问权限」（<c>MANAGE_EXTERNAL_STORAGE</c>）的检查与申请。
@@ -30,9 +32,7 @@ internal static class AllFilesAccessRequest
             return false;
         }
 
-#pragma warning disable CA1416 // 已按 API 30 守卫
         return Android.OS.Environment.IsExternalStorageManager;
-#pragma warning restore CA1416
     }
 
     /// <summary>

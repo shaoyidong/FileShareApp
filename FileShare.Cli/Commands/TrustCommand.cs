@@ -42,13 +42,13 @@ internal static class TrustCommand
         var fileShareEntries = new List<TrustEntryDto>();
         try
         {
-            foreach (var item in new FingerprintStore(fingerprintPath).GetTrustedDevices())
+            foreach (var (deviceId, fingerprint, notAfterUtc) in new FingerprintStore(fingerprintPath).GetTrustedDevices())
             {
                 fileShareEntries.Add(new TrustEntryDto
                 {
-                    Id = item.DeviceId,
-                    Fingerprint = item.Fingerprint,
-                    NotAfterUtc = item.NotAfterUtc == DateTime.MinValue ? null : item.NotAfterUtc.ToString("O")
+                    Id = deviceId,
+                    Fingerprint = fingerprint,
+                    NotAfterUtc = notAfterUtc == DateTime.MinValue ? null : notAfterUtc.ToString("O")
                 });
             }
         }

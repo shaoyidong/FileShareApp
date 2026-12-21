@@ -93,13 +93,14 @@ namespace FileShare.Desktop.Helpers
                 Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
                 File.AppendAllText(logPath, content);
             }
-            catch
+            catch (Exception logEx) when (logEx is IOException or UnauthorizedAccessException or ArgumentException
+                                              or NotSupportedException or System.Security.SecurityException)
             {
                 try
                 {
                     Console.Error.WriteLine(content);
                 }
-                catch
+                catch (Exception stderrEx) when (stderrEx is IOException or ObjectDisposedException)
                 {
                     // 连 stderr 都写不了就没别的办法了
                 }

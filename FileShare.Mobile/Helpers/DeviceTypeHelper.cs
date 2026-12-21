@@ -1,13 +1,14 @@
 using System;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Devices;
 
 namespace FileShare.Mobile.Helpers
 {
     /// <summary>
-    /// Éè±¸ÀàĞÍ¸¨ÖúÀà£¬ÓÃÓÚÅĞ¶ÏÊÇ·ñÎªÆ½°åÉè±¸¡£
-    /// Âß¼­£º
-    /// 1. ÓÅÏÈÊ¹ÓÃ DeviceInfo.Idiom == DeviceIdiom.Tablet¡£
-    /// 2. ·ñÔò¸ù¾İÆÁÄ»×îĞ¡±ßµÄ dp ÖµÅĞ¶Ï£¬threshold = 600 dp¡£
+    /// è®¾å¤‡ç±»å‹è¾…åŠ©ç±»ï¼Œç”¨äºåˆ¤æ–­æ˜¯å¦ä¸ºå¹³æ¿è®¾å¤‡ã€‚
+    /// é€»è¾‘ï¼š
+    /// 1. ä¼˜å…ˆä½¿ç”¨ DeviceInfo.Idiom == DeviceIdiom.Tabletã€‚
+    /// 2. å¦åˆ™æ ¹æ®å±å¹•æœ€å°è¾¹çš„ dp å€¼åˆ¤æ–­ï¼Œthreshold = 600 dpã€‚
     /// </summary>
     public static class DeviceTypeHelper
     {
@@ -17,22 +18,24 @@ namespace FileShare.Mobile.Helpers
         {
             try
             {
-                // ÓÅÏÈÊ¹ÓÃ Idiom£¨¸ü¿É¿¿ÇÒ¿çÆ½Ì¨£©
+                // ä¼˜å…ˆä½¿ç”¨ Idiomï¼ˆæ›´å¯é ä¸”è·¨å¹³å°ï¼‰
                 if (DeviceInfo.Idiom == DeviceIdiom.Tablet)
                     return true;
 
-                // Ê¹ÓÃÆÁÄ»³ß´ç×÷Îª±¸ÓÃÅĞ¶Ï£¨¿í»ò¸ßµÄ½ÏĞ¡Öµ´ïµ½ãĞÖµÔòÊÓÎªÆ½°å£©
+                // ä½¿ç”¨å±å¹•å°ºå¯¸ä½œä¸ºå¤‡ç”¨åˆ¤æ–­ï¼ˆå®½æˆ–é«˜çš„è¾ƒå°å€¼è¾¾åˆ°é˜ˆå€¼åˆ™è§†ä¸ºå¹³æ¿ï¼‰
                 var display = DeviceDisplay.MainDisplayInfo;
-                // display.Width / display.Density => dp ¿í¶È
+                // display.Width / display.Density => dp å®½åº¦
                 double widthDp = display.Width / display.Density;
                 double heightDp = display.Height / display.Density;
                 double smallestDp = Math.Min(widthDp, heightDp);
 
                 return smallestDp >= TabletDpThreshold;
             }
-            catch
+            catch (Exception ex) when (ex is FeatureNotSupportedException or NotSupportedException
+                                           or InvalidOperationException or UnauthorizedAccessException
+                                           or NotImplementedException)
             {
-                // ÈÎºÎÒì³£Ê±·µ»Ø false£¨±£ÊØÅĞ¶Ï£©
+                // å–ä¸åˆ°è®¾å¤‡ä¿¡æ¯æ—¶æŒ‰éå¹³æ¿å¤„ç†ï¼ˆä¿å®ˆåˆ¤æ–­ï¼‰
                 return false;
             }
         }

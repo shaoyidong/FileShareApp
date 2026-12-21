@@ -10,7 +10,7 @@ namespace FileShare.Core.Models;
 /// </remarks>
 public sealed class TransferQueueControl : IDisposable
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly CancellationTokenSource _cts = new();
     private TaskCompletionSource _resumeSignal = NewSignal();
     private bool _paused;

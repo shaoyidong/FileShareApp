@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 
@@ -156,7 +157,9 @@ libsqlite3.so.0 文件，并在程序目录的 native/ 子目录创建符号链�
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException
+                                           or ObjectDisposedException or PlatformNotSupportedException
+                                           or UnauthorizedAccessException)
             {
                 // ldconfig 可能不可用或出错，忽略
             }
@@ -185,7 +188,9 @@ libsqlite3.so.0 文件，并在程序目录的 native/ 子目录创建符号链�
                 process.WaitForExit();
                 return target;
             }
-            catch
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException
+                                           or ObjectDisposedException or PlatformNotSupportedException
+                                           or UnauthorizedAccessException)
             {
                 return string.Empty;
             }

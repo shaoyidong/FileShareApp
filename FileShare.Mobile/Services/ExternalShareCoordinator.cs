@@ -28,7 +28,7 @@ public sealed class PendingShare
 /// </summary>
 public sealed class ExternalShareCoordinator
 {
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
     private PendingShare? _pending;
 
     /// <summary>待发送内容变化（设置 / 取走 / 取消）。可能来自后台线程，订阅方需自行切回 UI 线程。</summary>

@@ -17,19 +17,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>FileShare.Crypto</RootNamespace>
     <PublishAot>true</PublishAot>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
-    <IsAotCompatible>True</IsAotCompatible>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Configuration)'=='Release'">
-    <IsAotCompatible>True</IsAotCompatible>
+    <!-- 无条件启用 AOT/Trim 分析器，避免按配置条件设置时漏检 -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
   </ItemGroup>
 
 </Project>
