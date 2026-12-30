@@ -1,5 +1,7 @@
 using FileShare.Desktop.Services;
+using FileShare.Presentation.Services;
 using Shyd.Prism.Localization;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Services;
 

@@ -1,6 +1,7 @@
 using Avalonia.Media;
 using FileShare.Desktop.Theming;
 using System.Text.Json;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Theming;
 

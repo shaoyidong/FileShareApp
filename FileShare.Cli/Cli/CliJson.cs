@@ -51,7 +51,6 @@ internal sealed class SettingsDto
     public int MulticastPort { get; init; }
     public int BroadcastPort { get; init; }
     public int ParallelTransfers { get; init; }
-    public int UploadLimitKBps { get; init; }
     public bool WebShareEnabled { get; init; }
     public int WebSharePort { get; init; }
     public string WebSharePin { get; init; } = string.Empty;
@@ -80,7 +79,6 @@ internal sealed class SettingsDto
             MulticastPort = settings.MulticastPort,
             BroadcastPort = settings.BroadcastPort,
             ParallelTransfers = settings.ParallelTransfers,
-            UploadLimitKBps = settings.UploadLimitKBps,
             WebShareEnabled = settings.WebShareEnabled,
             WebSharePort = settings.WebSharePort,
             WebSharePin = settings.WebSharePin,

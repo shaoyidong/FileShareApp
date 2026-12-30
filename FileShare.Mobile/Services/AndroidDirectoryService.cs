@@ -4,40 +4,30 @@ using System.IO;
 namespace FileShare.Mobile.Services;
 
 #if ANDROID
+using Android.OS;
 using Environment = Android.OS.Environment;
 
 /// <summary>
-/// Android 保存目录解析。
-/// <para>
-/// Android 11+ 的 Scoped Storage 禁止普通应用直接写公共 Pictures/Movies/Downloads 等目录
-/// （运行时 READ/WRITE_EXTERNAL_STORAGE 权限不再授予该能力）；只有获得「所有文件访问权限」
-/// （<c>MANAGE_EXTERNAL_STORAGE</c>）才能直写公共目录。
-/// 未获授权时回退到应用专属外部目录（<c>Android/data/&lt;包名&gt;/files/...</c>），该目录无需任何权限且始终可写。
-/// </para>
+/// Android 保存目录解析：不申请「所有文件访问权限」（<c>MANAGE_EXTERNAL_STORAGE</c>），
+/// 与官方 LocalSend 权限策略对齐，统一返回应用专属外部目录作为暂存区；
+/// 接收完成后由 <see cref="AndroidReceivedFileDatabaseService"/> 通过
+/// <see cref="AndroidMediaStorePublisher"/> 发布到公共分类目录。
 /// </summary>
 public class AndroidDirectoryService : IPlatformDirectoryService
 {
-    public string GetDownloadsDirectory() => GetDirectory(Environment.DirectoryDownloads, "Download");
+    public string GetDownloadsDirectory() => GetStagingDirectory(Environment.DirectoryDownloads, "Download");
 
-    public string GetPicturesDirectory() => GetDirectory(Environment.DirectoryPictures, "Pictures");
+    public string GetPicturesDirectory() => GetStagingDirectory(Environment.DirectoryPictures, "Pictures");
 
-    public string GetVideosDirectory() => GetDirectory(Environment.DirectoryMovies, "Movies");
+    public string GetVideosDirectory() => GetStagingDirectory(Environment.DirectoryMovies, "Movies");
 
-    public string GetMusicDirectory() => GetDirectory(Environment.DirectoryMusic, "Music");
+    public string GetMusicDirectory() => GetStagingDirectory(Environment.DirectoryMusic, "Music");
 
-    public string GetDocumentsDirectory() => GetDirectory(Environment.DirectoryDocuments, "Documents");
+    public string GetDocumentsDirectory() => GetStagingDirectory(Environment.DirectoryDocuments, "Documents");
 
-    private static string GetDirectory(string? directoryType, string fallbackName)
+    /// <summary>应用专属外部暂存目录；无需任何存储权限且始终可读写。</summary>
+    private static string GetStagingDirectory(string? directoryType, string fallbackName)
     {
-        if (CanUsePublicStorage() && !string.IsNullOrEmpty(directoryType))
-        {
-            var publicPath = Environment.GetExternalStoragePublicDirectory(directoryType)?.AbsolutePath;
-            if (!string.IsNullOrWhiteSpace(publicPath))
-            {
-                return publicPath;
-            }
-        }
-
         var context = Android.App.Application.Context;
         var appExternalPath = directoryType is null ? null : context.GetExternalFilesDir(directoryType)?.AbsolutePath;
         if (!string.IsNullOrWhiteSpace(appExternalPath))
@@ -50,11 +40,5 @@ public class AndroidDirectoryService : IPlatformDirectoryService
             ? Path.Combine(filesDir, fallbackName)
             : Path.Combine(Path.GetTempPath(), fallbackName);
     }
-
-    /// <summary>
-    /// 是否可直接写公共外部存储目录。Android 11+ 仅「所有文件访问权限」可用；
-    /// 更低版本也保守回退到应用专属目录，避免依赖未申请的运行时存储权限。
-    /// </summary>
-    private static bool CanUsePublicStorage() => AllFilesAccessRequest.IsGranted();
 }
 #endif

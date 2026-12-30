@@ -133,9 +133,6 @@ internal static class SettingsCommand
             case "paralleltransfers":
                 return s => s.ParallelTransfers = ParseInt(key, trimmed, 1, 4);
 
-            case "uploadlimitkbps":
-                return s => s.UploadLimitKBps = ParseInt(key, trimmed, 0, 1_000_000);
-
             case "webshareenabled":
                 return s => s.WebShareEnabled = ParseBool(key, trimmed);
 
@@ -216,7 +213,6 @@ internal static class SettingsCommand
             Console.WriteLine($"  conflictPolicy         = {s.ConflictPolicy}");
             Console.WriteLine($"  discovery              = mdns:{s.EnableMdns} multicast:{s.EnableMulticast} broadcast:{s.EnableBroadcast} ({s.MulticastAddress}:{s.MulticastPort}, broadcast:{s.BroadcastPort})");
             Console.WriteLine($"  parallelTransfers      = {s.ParallelTransfers}");
-            Console.WriteLine($"  uploadLimitKBps        = {s.UploadLimitKBps}");
             Console.WriteLine($"  webShare               = {s.WebShareEnabled} (port {s.WebSharePort})");
             Console.WriteLine($"  networkWhitelist       = {(s.NetworkWhitelist.Length == 0 ? "<空>" : s.NetworkWhitelist)}");
             Console.WriteLine($"  networkBlacklist       = {(s.NetworkBlacklist.Length == 0 ? "<空>" : s.NetworkBlacklist)}");

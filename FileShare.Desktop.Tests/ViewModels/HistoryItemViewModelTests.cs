@@ -2,6 +2,8 @@ using FileShare.Core.Models;
 using FileShare.Core.Models.Entities;
 using FileShare.Desktop.ViewModels;
 using FileShare.Presentation;
+using Xunit;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Desktop.Tests.ViewModels;
 
@@ -15,13 +17,13 @@ public class HistoryItemViewModelTests
     public void CreatedAtLocal_ConvertsUtcForDisplay()
     {
         var utc = new DateTime(2026, 11, 8, 6, 0, 0, DateTimeKind.Utc);
-        var item = Make(new ReceiveHistoryEntity { CreatedAt = utc, SenderId = "p", FileName = "a.txt", FileSize = 1, SavePath = "" });
+        var item = Make(new ReceiveHistoryEntity { CreatedAt = utc, PeerId = "p", FileName = "a.txt", FileSize = 1, SavePath = "" });
 
         Assert.Equal(utc.ToLocalTime(), item.CreatedAtLocal);
         Assert.Equal(DateTimeKind.Local, item.CreatedAtLocal.Kind);
 
         // Dapper 从 SQLite 读回的 DateTime.Kind 是 Unspecified，仍要按 UTC 换算
-        var item2 = Make(new ReceiveHistoryEntity { CreatedAt = DateTime.SpecifyKind(utc, DateTimeKind.Unspecified), SenderId = "p", FileName = "a.txt", FileSize = 1, SavePath = "" });
+        var item2 = Make(new ReceiveHistoryEntity { CreatedAt = DateTime.SpecifyKind(utc, DateTimeKind.Unspecified), PeerId = "p", FileName = "a.txt", FileSize = 1, SavePath = "" });
         Assert.Equal(utc.ToLocalTime(), item2.CreatedAtLocal);
     }
 
@@ -31,7 +33,7 @@ public class HistoryItemViewModelTests
         var longText = new string('x', 120);
         var item = Make(new ReceiveHistoryEntity
         {
-            SenderId = "p",
+            PeerId = "p",
             FileName = "文本消息",
             FileSize = 120,
             SavePath = "",
@@ -44,7 +46,7 @@ public class HistoryItemViewModelTests
         Assert.StartsWith(new string('x', 100), item.MessagePreview);
         Assert.EndsWith("…", item.MessagePreview);
         Assert.Equal(item.MessagePreview, item.DisplayTitle);
-        Assert.True(item.HasError == false);
+        Assert.False(item.HasError);
     }
 
     [Fact]
@@ -52,7 +54,7 @@ public class HistoryItemViewModelTests
     {
         var item = Make(new ReceiveHistoryEntity
         {
-            SenderId = "p",
+            PeerId = "p",
             FileName = "photo.jpg",
             FileSize = 10,
             SavePath = "",
@@ -80,7 +82,7 @@ public class HistoryItemViewModelTests
             // 只有 SavePath + FileName（旧记录）
             var item = Make(new ReceiveHistoryEntity
             {
-                SenderId = "p", FileName = "legacy.txt", FileSize = 1,
+                PeerId = "p", FileName = "legacy.txt", FileSize = 1,
                 SavePath = dir
             });
             Assert.Equal(legacyPath, item.ResolveLocalFile());
@@ -89,7 +91,7 @@ public class HistoryItemViewModelTests
             // FilePath 指向不存在的文件时回退到旧路径
             var item2 = Make(new ReceiveHistoryEntity
             {
-                SenderId = "p", FileName = "legacy.txt", FileSize = 1,
+                PeerId = "p", FileName = "legacy.txt", FileSize = 1,
                 SavePath = dir, FilePath = Path.Combine(dir, "missing.txt")
             });
             Assert.Equal(legacyPath, item2.ResolveLocalFile());
@@ -97,7 +99,7 @@ public class HistoryItemViewModelTests
             // 都不存在 → null，HasFile 为 false
             var item3 = Make(new ReceiveHistoryEntity
             {
-                SenderId = "p", FileName = "gone.txt", FileSize = 1,
+                PeerId = "p", FileName = "gone.txt", FileSize = 1,
                 SavePath = dir
             });
             Assert.Null(item3.ResolveLocalFile());
@@ -114,7 +116,7 @@ public class HistoryItemViewModelTests
     {
         var item = Make(new ReceiveHistoryEntity
         {
-            SenderId = "peer-id",
+            PeerId = "peer-id",
             FileName = "a.txt",
             FileSize = 1,
             SavePath = ""
@@ -123,8 +125,8 @@ public class HistoryItemViewModelTests
 
         var item2 = Make(new ReceiveHistoryEntity
         {
-            SenderId = "peer-id",
-            SenderDeviceName = "手机",
+            PeerId = "peer-id",
+            PeerName = "手机",
             FileName = "a.txt",
             FileSize = 1,
             SavePath = ""

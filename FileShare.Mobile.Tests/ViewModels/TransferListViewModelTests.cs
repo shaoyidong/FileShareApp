@@ -1,3 +1,4 @@
+using FileShare.Presentation.Services;
 using System.Threading.Tasks;
 using FileShare.Core.Models;
 using FileShare.Core.Services;
@@ -7,6 +8,7 @@ using FileShare.Presentation;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Mobile.Tests.ViewModels;
 
@@ -29,7 +31,8 @@ public class TransferListViewModelTests
             .Returns(Task.CompletedTask);
 
         var devices = new DeviceListViewModel(
-            _manager.Object, _settings.Object, null, _shell, LocalDeviceId, NullLogger<DeviceListViewModel>.Instance);
+            _manager.Object, _settings.Object, null, _shell, _shell.UiDispatcher, LocalDeviceId,
+            NullLogger<DeviceListViewModel>.Instance, () => new FakeUiTimer());
 
         _vm = new TransferListViewModel(
             _manager.Object,
@@ -38,6 +41,7 @@ public class TransferListViewModelTests
             _settings.Object,
             devices,
             _shell,
+            _shell.UiDispatcher,
             LocalDeviceId,
             NullLogger<TransferListViewModel>.Instance);
     }
@@ -61,7 +65,12 @@ public class TransferListViewModelTests
     {
         var alertShown = false;
         _alert
-            .Setup(a => a.DisplayAlertAsync("接收文件", It.Is<string>(m => m.Contains("file.txt")), "接收", "拒绝"))
+            .Setup(a => a.ShowConfirmationAsync(
+                "接收文件",
+                It.Is<string>(m => m.Contains("file.txt")),
+                MessageBoxIcon.Question,
+                "接收",
+                "拒绝"))
             .Callback(() => alertShown = true)
             .ReturnsAsync(true);
         var accepted = false;
@@ -84,7 +93,12 @@ public class TransferListViewModelTests
     public async Task ReceiveRequest_WhenUserRejectsInAlert_RejectsTransfer()
     {
         _alert
-            .Setup(a => a.DisplayAlertAsync("接收文件", It.IsAny<string>(), "接收", "拒绝"))
+            .Setup(a => a.ShowConfirmationAsync(
+                "接收文件",
+                It.IsAny<string>(),
+                MessageBoxIcon.Question,
+                "接收",
+                "拒绝"))
             .ReturnsAsync(false);
         var rejected = false;
         _manager
@@ -177,7 +191,12 @@ public class TransferListViewModelTests
     {
         var confirmShown = false;
         _alert
-            .Setup(a => a.DisplayAlertAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Setup(a => a.ShowConfirmationAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<MessageBoxIcon>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>()))
             .Callback(() => confirmShown = true)
             .ReturnsAsync(false);
         var vm = FileTransferViewModel.FromModel(NewInfo(TransferStatus.Transferring));

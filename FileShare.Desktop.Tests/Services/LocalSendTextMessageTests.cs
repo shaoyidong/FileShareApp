@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Services;
 
@@ -163,7 +164,7 @@ public class LocalSendTextMessageTests
         {
             foreach (var client in clients)
             {
-                try { await client.WaitAsync(TimeSpan.FromMilliseconds(200)); } catch { /* ignore */ }
+                try { await client.WaitAsync(TimeSpan.FromMilliseconds(200), ct); } catch { /* ignore */ }
             }
         }
     }

@@ -4,6 +4,7 @@ using FileShare.Core.Services;
 using FileShare.Presentation;
 using Moq;
 using Xunit;
+using FileShare.Presentation.Helpers;
 
 namespace FileShare.Core.Tests.Presentation;
 
@@ -122,7 +123,7 @@ public class HistoryPagerTests
             .ReturnsAsync(total);
     }
 
-    private static IReadOnlyList<ReceiveHistoryEntity> Page(int startId, int count) =>
+    private static List<ReceiveHistoryEntity> Page(int startId, int count) =>
         Enumerable.Range(0, count)
             .Select(i => new ReceiveHistoryEntity
             {
@@ -130,7 +131,7 @@ public class HistoryPagerTests
                 FileName = $"file-{startId - i}.txt",
                 FileSize = 1,
                 SavePath = "/tmp",
-                SenderId = "peer"
+                PeerId = "peer"
             })
             .ToList();
 }

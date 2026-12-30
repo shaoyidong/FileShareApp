@@ -37,8 +37,6 @@ public class LocalSendHistoryRecorderTests
             await _recorder.RecordFileSendAsync(path, Peer, TransferStatus.Failed, "连接超时");
 
             var entity = Assert.Single(_entities);
-            Assert.Equal("local-device", entity.SenderId);
-            Assert.Equal("My Device", entity.SenderDeviceName);
             Assert.Equal(Peer.DeviceId, entity.PeerId);
             Assert.Equal(Peer.Alias, entity.PeerName);
             Assert.Equal(Path.GetFileName(path), entity.FileName);

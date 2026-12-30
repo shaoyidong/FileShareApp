@@ -170,7 +170,16 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
     public event Action<string>? PeerLost;
 
     /// <inheritdoc />
-    public IReadOnlyCollection<LocalSendPeer> Peers => _peerTracker.All;
+    public IReadOnlyCollection<LocalSendPeer> Peers
+    {
+        get
+        {
+            // 读取设备快照时顺便清理过期对端：手动刷新会通过此属性校对在线设备，
+            // 应用在后台期间清理循环未跑到的过期项在这里补清。
+            CleanupExpiredPeers();
+            return _peerTracker.All;
+        }
+    }
 
     /// <inheritdoc />
     public void ClearTrustedPeers()
@@ -413,19 +422,7 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                foreach (var peer in _peerTracker.RemoveExpired(TimeSpan.FromSeconds(PeerExpirySeconds)))
-                {
-                    _logger.LogInformation("LocalSend 设备已离线: {Alias} ({Ip})", peer.Alias, peer.IpAddress);
-                    try
-                    {
-                        PeerLost?.Invoke(peer.DeviceId);
-                    }
-                    catch (Exception ex)
-                    {
-                        // 界面事件回调异常不能终止清理循环
-                        _logger.LogWarning(ex, "通知界面移除 LocalSend 设备失败");
-                    }
-                }
+                CleanupExpiredPeers();
             }
         }
         catch (OperationCanceledException)
@@ -435,6 +432,23 @@ public sealed partial class LocalSendInteropHost : ILocalSendInteropHost
         catch (ObjectDisposedException)
         {
             // 取消令牌已释放（宿主关闭竞态）
+        }
+    }
+
+    private void CleanupExpiredPeers()
+    {
+        foreach (var peer in _peerTracker.RemoveExpired(TimeSpan.FromSeconds(PeerExpirySeconds)))
+        {
+            _logger.LogInformation("LocalSend 设备已离线: {Alias} ({Ip})", peer.Alias, peer.IpAddress);
+            try
+            {
+                PeerLost?.Invoke(peer.DeviceId);
+            }
+            catch (Exception ex)
+            {
+                // 界面事件回调异常不能终止清理流程
+                _logger.LogWarning(ex, "通知界面移除 LocalSend 设备失败");
+            }
         }
     }
 

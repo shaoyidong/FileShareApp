@@ -1,6 +1,5 @@
 using System;
 using System.Buffers;
-using System.Diagnostics;
 using System.IO;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -28,12 +27,14 @@ public partial class TcpFileTransferService
     /// <param name="senderId">发送方设备 ID。</param>
     /// <param name="relativePath">文件夹传输时的相对路径（如 <c>相册/2024/a.jpg</c>），单文件传 null。</param>
     /// <param name="fileNameOverride">对端看到的文件名（用于文本消息这类本地临时文件名不同的场景）。</param>
+    /// <param name="senderDeviceName">发送方设备名（随请求带给对端，供「来自 xxx」显示与历史记录使用）。</param>
     public async Task<bool> SendFileAsync(
         string filePath,
         DeviceInfo targetDevice,
         string senderId,
         string? relativePath = null,
         string? fileNameOverride = null,
+        string? senderDeviceName = null,
         CancellationToken cancellationToken = default)
     {
         string? transferId = null;
@@ -75,7 +76,7 @@ public partial class TcpFileTransferService
             userCts = new CancellationTokenSource();
             _registry.SetCancellation(transferId, userCts);
             timeoutCts = new CancellationTokenSource(RequestTimeout);
-            // 把调用方（发送队列 / 用户取消）的令牌并入：此前 queue.Cancel() 只能阻止
+            // 把调用方（批量发送 / 用户取消）的令牌并入：此前只能阻止
             // 「还没开始」的文件，正在等待对端响应的传输完全感知不到取消，任务会一直挂到
             // 超时，且取消的发送在历史里查无记录。
             using (var cts = CancellationTokenSource.CreateLinkedTokenSource(
@@ -101,6 +102,7 @@ public partial class TcpFileTransferService
                         FileName = displayName,
                         FileSize = fileInfo.Length,
                         SenderId = senderId,
+                        SenderDeviceName = senderDeviceName,
                         ReceiverId = targetDevice.DeviceId,
                         RelativePath = transferInfo.RelativePath,
                     };
@@ -243,7 +245,7 @@ public partial class TcpFileTransferService
     /// <summary>
     /// 发送文件数据（基于 Channel&lt;T&gt; 的生产者-消费者模型 + 并发响应监听）
     /// <para>生产者：从文件读取数据块写入有界 Channel（满时等待 → 天然背压）。</para>
-    /// <para>消费者（主流程）：从 Channel 读出并写入网络，顺带按 <see cref="TransferRateLimiter"/> 限速。</para>
+    /// <para>消费者（主流程）：从 Channel 读出并写入网络。</para>
     /// <para>监听任务：与写入并发地读取接收方响应（TCP 全双工），替换原 50ms 轮询。</para>
     /// <para>关键设计：消费者完成后【等待】监听任务自然完成，而非取消它。
     /// 接收方在收完数据并校验后发送完成响应，监听任务读取该响应并缓存供上层使用；
@@ -387,7 +389,6 @@ public partial class TcpFileTransferService
 
         // 消费者（主流程）：从 Channel 读出并写入网络
         var totalBytesRead = startOffset;
-        var rateWatch = Stopwatch.StartNew();
         try
         {
             await foreach (var (buffer, length) in channel.Reader.ReadAllAsync(linkedCts.Token).ConfigureAwait(false))
@@ -407,9 +408,6 @@ public partial class TcpFileTransferService
 
                 // 更新进度，传递timeoutCts以便在进度更新时重置超时
                 _progress.Report(transferInfo, totalBytesRead, OnTransferProgressUpdated, RequestTimeout, timeoutCts);
-
-                // 限速：按累计字节数与目标速率对齐，未启用时限速器直接返回
-                await _rateLimiter.ThrottleAsync(totalBytesRead, rateWatch, linkedCts.Token).ConfigureAwait(false);
             }
 
             if (totalBytesRead >= transferInfo.FileSize && hash != null)

@@ -32,6 +32,7 @@ public class MainActivity : MauiAppCompatActivity
 {
     private IFileTransferForegroundService? _fileTransferService;
     private const int NOTIFICATION_PERMISSION_REQUEST_CODE = 100;
+    private const int MEDIA_PERMISSION_REQUEST_CODE = 101;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -42,9 +43,12 @@ public class MainActivity : MauiAppCompatActivity
         // 这里关闭 edge-to-edge，让系统为状态栏和底部导航栏预留空间。
         AndroidX.Core.View.WindowCompat.SetDecorFitsSystemWindows(Window!, true);
 
-        // 请求通知权限
+        // 请求通知权限；若已经授予或系统低于 Android 13，则直接请求媒体读取权限
 #pragma warning disable CA1416 // 验证平台兼容性
-        RequestNotificationPermission();
+        if (!RequestNotificationPermission())
+        {
+            RequestMediaPermissions();
+        }
 #pragma warning restore CA1416 // 验证平台兼容性
 
         // 初始化文件传输服务
@@ -70,13 +74,6 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnResume()
     {
         base.OnResume();
-        // 从「所有文件访问权限」设置页返回时补齐等待信号（部分 ROM 只触发 Resume）
-        AllFilesAccessRequest.HandleHostResume();
-        // 应用恢复时确保服务运行
-        //if (_fileTransferService != null)
-        //{
-        //    _fileTransferService.StartService();
-        //}
     }
 
     protected override void OnPause()
@@ -100,7 +97,7 @@ public class MainActivity : MauiAppCompatActivity
     }
 
     [SupportedOSPlatform("android33.0")]
-    private void RequestNotificationPermission()
+    private bool RequestNotificationPermission()
     {
         // Android 13 (API 33) 及以上需要请求通知权限
         if (Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu)
@@ -112,22 +109,70 @@ public class MainActivity : MauiAppCompatActivity
                     new[] { Android.Manifest.Permission.PostNotifications },
                     NOTIFICATION_PERMISSION_REQUEST_CODE
                 );
+                return true;
             }
         }
+
+        return false;
     }
+
+    /// <summary>
+    /// 与官方 LocalSend 对齐，运行时申请媒体读取权限：用于还原相册真实文件名（不依赖 Photo Picker
+    /// 返回的脱敏媒体 ID），并让应用权限页展示与 LocalSend 相同的存储/媒体权限项。
+    /// 不申请「所有文件访问权限」（MANAGE_EXTERNAL_STORAGE）。
+    /// </summary>
+    #pragma warning disable CA1416 // 已在方法内按 Build.VERSION.SdkInt 分支处理
+    private void RequestMediaPermissions()
+    {
+        var permissions = new List<string>();
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu)
+        {
+            permissions.Add(Android.Manifest.Permission.ReadMediaImages);
+            permissions.Add(Android.Manifest.Permission.ReadMediaVideo);
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.UpsideDownCake)
+            {
+                permissions.Add(Android.Manifest.Permission.ReadMediaVisualUserSelected);
+            }
+        }
+        else
+        {
+            permissions.Add(Android.Manifest.Permission.ReadExternalStorage);
+        }
+
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.Q)
+        {
+            permissions.Add(Android.Manifest.Permission.AccessMediaLocation);
+        }
+
+        var missing = permissions
+            .Where(permission => ContextCompat.CheckSelfPermission(this, permission) != Permission.Granted)
+            .ToArray();
+        if (missing.Length > 0)
+        {
+            ActivityCompat.RequestPermissions(this, missing, MEDIA_PERMISSION_REQUEST_CODE);
+        }
+    }
+#pragma warning restore CA1416 // 已在方法内按 Build.VERSION.SdkInt 分支处理
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
-        base.OnActivityResult(requestCode, resultCode, data);
+        // 自定义系统文件选择器直接拿原始 content URI，自己负责解析与返回结果
+        if (FileShare.Mobile.Platforms.Android.AndroidDocumentPicker.HandleActivityResult(requestCode, resultCode, data))
+        {
+            return;
+        }
 
-        if (requestCode == SafFolderPicker.RequestCode)
+        // 在 base.OnActivityResult 把结果交给 AndroidX ActivityResult 之前先抓一份 URI：
+        // 1) 供 MauiPickerService 还原 MediaPicker 缓存文件的真实文件名；
+        // 2) 供 FolderPicker 兜底逻辑在物理路径不可读时用 SAF tree URI 复制目录到缓存。
+        AndroidPickedMediaFileNames.Capture(data);
+        AndroidPickedFolderTree.Capture(data);
+        if (resultCode == Result.Ok)
         {
-            SafFolderPicker.HandleResult(resultCode, data);
+            FileShare.Mobile.Platforms.Android.AndroidPickedFileOrigins.Capture(data);
         }
-        else if (requestCode == AllFilesAccessRequest.RequestCode)
-        {
-            AllFilesAccessRequest.HandleResult();
-        }
+
+        base.OnActivityResult(requestCode, resultCode, data);
     }
 
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
@@ -140,19 +185,13 @@ public class MainActivity : MauiAppCompatActivity
 
         if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE)
         {
-            if (grantResults.Length > 0 && grantResults[0] == Permission.Granted)
-            {
-                // 通知权限已授予，确保服务运行
-                /*if (_fileTransferService != null)
-                {
-                    _fileTransferService.StartService();
-                }*/
-            }
-            else
-            {
-                // 通知权限被拒绝，可能需要向用户解释为什么需要这个权限
-                // 但前台服务仍然会运行，只是不会显示通知
-            }
+            // 无论通知权限是否授予，都继续申请媒体读取权限
+            RequestMediaPermissions();
+        }
+        else if (requestCode == MEDIA_PERMISSION_REQUEST_CODE)
+        {
+            Android.Util.Log.Info("FileSharePermission",
+                "media permissions: " + string.Join(", ", permissions.Zip(grantResults, (p, r) => $"{p}={(r == Permission.Granted ? "granted" : "denied")}")));
         }
     }
 }

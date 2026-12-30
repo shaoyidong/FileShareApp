@@ -292,7 +292,6 @@ internal static class SendCommand
                         targetDevice,
                         null,
                         parallelOverride ?? senderSettings.ParallelTransfers,
-                        null,
                         cancellationToken)
                     .ConfigureAwait(false);
                 var newCompletions = NewCompletions(completions, completionGate, before);
@@ -330,7 +329,6 @@ internal static class SendCommand
                         targetDevice,
                         null,
                         parallelOverride ?? senderSettings.ParallelTransfers,
-                        null,
                         cancellationToken)
                     .ConfigureAwait(false);
                 var newCompletions = NewCompletions(completions, completionGate, before);

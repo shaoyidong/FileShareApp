@@ -7,6 +7,9 @@ using FileShare.Desktop.ViewModels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using System.Threading;
+using Xunit;
+using FileShare.Presentation.Helpers;
+using FileShare.Presentation.Services;
 
 namespace FileShare.Desktop.Tests.ViewModels;
 
@@ -36,12 +39,13 @@ public class LocalSendDeviceListTests
 
         var viewModel = new MainViewModel(
             serviceManager.Object,
-            new Mock<IPlatformDialogService>().Object,
+            new Mock<IPickerService>().Object,
+            new Mock<IMessageBoxService>().Object,
             new Mock<Shyd.Prism.Dialogs.IDialogService>().Object,
             new Mock<Shyd.Prism.Regions.IRegionManager>().Object,
             new WeakReferenceMessenger(),
             new Mock<Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime>().Object,
-            new ImmediateSynchronizationContext(),
+            new UiThreadDispatcher(new ImmediateSynchronizationContext()),
             NullLoggerFactory.Instance,
             settings.Object,
             new Mock<IThemeService>().Object,
@@ -97,12 +101,13 @@ public class LocalSendDeviceListTests
         var messenger = new WeakReferenceMessenger();
         var viewModel = new MainViewModel(
             serviceManager.Object,
-            new Mock<IPlatformDialogService>().Object,
+            new Mock<IPickerService>().Object,
+            new Mock<IMessageBoxService>().Object,
             new Mock<Shyd.Prism.Dialogs.IDialogService>().Object,
             new Mock<Shyd.Prism.Regions.IRegionManager>().Object,
             messenger,
             new Mock<Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime>().Object,
-            new ImmediateSynchronizationContext(),
+            new UiThreadDispatcher(new ImmediateSynchronizationContext()),
             NullLoggerFactory.Instance,
             settings.Object,
             new Mock<IThemeService>().Object);

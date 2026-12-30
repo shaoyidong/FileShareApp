@@ -2,6 +2,7 @@ using FileShare.Core.Models;
 using FileShare.Core.Network;
 using FileShare.Core.Services;
 using Moq;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 
@@ -78,9 +79,9 @@ public class SenderCancelBeforeAcceptTests
             Assert.False(sent);
 
             // 接收方应很快收到「发送方已取消」，而不是等 60 秒确认超时
-            var completed = await completedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
-            Assert.Equal(TransferStatus.Cancelled, completed.Status);
-            Assert.Equal(TransferCancelReasons.SenderCancelled, completed.Message);
+            var (status, message) = await completedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            Assert.Equal(TransferStatus.Cancelled, status);
+            Assert.Equal(TransferCancelReasons.SenderCancelled, message);
 
             // 取消后再点「接收」不得再触发任何传输或二次完成事件
             receiver.HandleTransferRequest(request.TransferId, true, _tempRoot);

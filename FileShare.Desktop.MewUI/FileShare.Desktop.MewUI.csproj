@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<LangVersion>latest</LangVersion>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<ApplicationIcon>..\FileShare.Presentation\Assets\logo.ico</ApplicationIcon>
+		<Version>2.2.0</Version>
+		<IsAotCompatible>true</IsAotCompatible>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- 构建时间戳：关于窗口展示「构建日期」用（每次编译自动刷新） -->
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadata">
+			<_Parameter1>BuildDate</_Parameter1>
+			<_Parameter2>$([System.DateTime]::Now.ToString("yyyy-MM-dd"))</_Parameter2>
+		</AssemblyAttribute>
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Logo / 二维码 / 窗口与托盘图标全部嵌入程序集：AOT 单文件发布目录不再需要 Assets\logo.ico 等散落文件 -->
+		<EmbeddedResource Include="..\FileShare.Presentation\Assets\logo.png" Link="Assets\logo.png" LogicalName="FileShare.Desktop.MewUI.Assets.logo.png" />
+		<EmbeddedResource Include="..\FileShare.Presentation\Assets\logo.ico" Link="Assets\logo.ico" LogicalName="FileShare.Desktop.MewUI.Assets.logo.ico" />
+		<EmbeddedResource Include="..\FileShare.Presentation\Assets\qq-qr.png" Link="Assets\qq-qr.png" LogicalName="FileShare.Desktop.MewUI.Assets.qq-qr.png" />
+		<EmbeddedResource Include="..\FileShare.Presentation\Assets\Fonts\FluentSystemIcons-Regular.ttf" Link="Assets\Fonts\FluentSystemIcons-Regular.ttf" LogicalName="FileShare.Desktop.MewUI.Assets.Fonts.FluentSystemIcons-Regular.ttf" />
+	</ItemGroup>
+
+	<!--
+    原生库按平台（RID）嵌入程序集：源头是 runtimes\<rid>\native\*（SQLite e_sqlite3 等）。
+    以「纯文件名」作为资源名嵌入，运行时由 NativeLibraryBootstrapper 解压到数据目录 native/ 并动态加载，
+    因此 AOT 单文件发布目录只需要一个 exe，不再附带原生库文件。
+    Linux 下 libe_sqlite3.so 不直接使用，由 SqliteLibraryLinker 改成指向系统 libsqlite3.so.0 的软链接。
+  -->
+	<ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+		<EmbeddedResource Include="runtimes\$(RuntimeIdentifier)\native\*">
+			<LogicalName>%(FileName)%(Extension)</LogicalName>
+		</EmbeddedResource>
+	</ItemGroup>
+
+	<!-- 发布结束后比对哈希：默认只提示（[native-sync] 行），加 -p:SyncNativeLibs=true 时自动用发布产物覆盖 runtimes\<rid>\native。
+       与 FileShare.Desktop 共用同一个 tools\Sync-NativeLibs.ps1 脚本：发布目录里的原生库来自 NuGet 包，
+       参与嵌入的是 runtimes 目录里的副本，包升级后若不同步，发布时会在这里提示。 -->
+	<PropertyGroup>
+		<_SyncNativeLibArg Condition="'$(SyncNativeLibs)' == 'true'">-Sync</_SyncNativeLibArg>
+		<!-- 单文件/AOT 发布时发布目录里的 .dll/.so/.dylib 都是原生库，追加反向检查以捕获「新依赖带来的新原生库」 -->
+		<_DetectExtraNativeArg Condition="'$(PublishAot)' == 'true' or '$(PublishSingleFile)' == 'true'">-DetectExtra</_DetectExtraNativeArg>
+	</PropertyGroup>
+
+	<Target Name="CheckNativeLibDrift" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(OS)' == 'Windows_NT' and '$(SkipNativeLibCheck)' != 'true'">
+		<!-- 去掉尾部分隔符：$(PublishDir) 以 "\" 结尾，直接塞进带引号的命令行会把结束引号吃掉。
+         必须在 Target 内部求值 —— 静态 PropertyGroup 求值时 $(PublishDir) 还没定下来。 -->
+		<PropertyGroup>
+			<_PublishDirForCheck>$(PublishDir.TrimEnd('\'))</_PublishDirForCheck>
+		</PropertyGroup>
+		<Exec WorkingDirectory="$(MSBuildProjectDirectory)" ContinueOnError="WarnAndContinue" Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\Sync-NativeLibs.ps1&quot; -Rid $(RuntimeIdentifier) -PublishDir &quot;$(_PublishDirForCheck)&quot; -NativeDir &quot;$(MSBuildProjectDirectory)\runtimes\$(RuntimeIdentifier)\native&quot; $(_SyncNativeLibArg) $(_DetectExtraNativeArg)" />
+	</Target>
+
+	<ItemGroup>
+		<PackageReference Include="Aprillz.MewUI" Version="0.23.0" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+		<PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+		<PackageReference Include="Serilog" Version="4.4.2" />
+		<PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1" />
+		<PackageReference Include="Shyd.Prism.Core" Version="1.1.0" />
+		<PackageReference Include="VC-LTL" Version="5.3.1" />
+		<PackageReference Include="YY-Thunks" Version="1.2.3" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\FileShare.Core\FileShare.Core.csproj" />
+		<ProjectReference Include="..\FileShare.Logging\FileShare.Logging.csproj" />
+    <ProjectReference Include="..\FileShare.Presentation\FileShare.Presentation.csproj" />
+		<ProjectReference Include="..\FileShare.LocalSend\FileShare.LocalSend.csproj" />
+	</ItemGroup>
+
+</Project>

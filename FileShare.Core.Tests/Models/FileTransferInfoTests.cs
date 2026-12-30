@@ -1,4 +1,5 @@
 using FileShare.Core.Models;
+using Xunit;
 
 namespace FileShare.Core.Tests.Models;
 

@@ -169,7 +169,7 @@ internal static class SmokeCommand
                 LastSeen = DateTime.Now
             };
 
-            var sent = await sendManager.SendSingleAsync(sourcePath, target, null, null, cancellationToken).ConfigureAwait(false);
+            var sent = await sendManager.SendSingleAsync(sourcePath, target, null, cancellationToken).ConfigureAwait(false);
             if (!sent)
             {
                 throw new InvalidOperationException("发送返回 false" + FormatCompletionErrors(sendCompletions));
@@ -292,7 +292,7 @@ internal static class SmokeCommand
             };
 
             var sent = await sendManager
-                .SendFolderAsync(sourceFolder, target, null, 1, null, cancellationToken)
+                .SendFolderAsync(sourceFolder, target, null, 1, cancellationToken)
                 .ConfigureAwait(false);
             if (!sent)
             {

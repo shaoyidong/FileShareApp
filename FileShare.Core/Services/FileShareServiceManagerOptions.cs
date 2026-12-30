@@ -28,9 +28,6 @@ public sealed class FileShareServiceManagerOptions
     /// <summary>接收同名文件时的处理策略。</summary>
     public FileNameConflictPolicy ConflictPolicy { get; set; } = FileNameConflictPolicy.Rename;
 
-    /// <summary>发送限速（KB/s），0 表示不限速。</summary>
-    public int UploadLimitKBps { get; set; }
-
     /// <summary>可选的加密管理器实例；为空时使用进程级默认实例。</summary>
     public CryptoManager? CryptoManager { get; set; }
 
@@ -45,8 +42,7 @@ public sealed class FileShareServiceManagerOptions
             TransferPort = settings.TransferPort,
             DiscoveryOptions = DiscoveryOptions.FromSettings(settings),
             TlsEnabled = settings.TlsEnabled,
-            ConflictPolicy = settings.ConflictPolicy,
-            UploadLimitKBps = settings.UploadLimitKBps
+            ConflictPolicy = settings.ConflictPolicy
         };
     }
 }

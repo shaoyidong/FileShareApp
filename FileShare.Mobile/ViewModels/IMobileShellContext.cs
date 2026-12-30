@@ -1,9 +1,10 @@
 using FileShare.Presentation;
+using FileShare.Presentation.Abstractions;
 
 namespace FileShare.Mobile.ViewModels;
 
 /// <summary>
-/// 首页外壳能力：子视图模型借此更新状态文本、把回调切回 UI 线程。
+/// 首页外壳能力：子视图模型借此更新状态文本。
 /// 由 <see cref="MainPageViewModel"/> 实现，避免子视图模型反向依赖页面视图模型。
 /// <para>
 /// 与桌面端一致：这里用同步接口而不是消息总线，因为这些是「子视图模型 → 页面」的

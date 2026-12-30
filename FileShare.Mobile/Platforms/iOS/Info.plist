@@ -42,5 +42,7 @@
 	<array>
 		<string>com.fileshare.filetransfer</string>
 	</array>
+	<key>CFBundleIdentifier</key>
+	<string></string>
 </dict>
 </plist>

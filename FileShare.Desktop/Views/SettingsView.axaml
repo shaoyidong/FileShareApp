@@ -5,6 +5,7 @@
     xmlns:loc="using:Shyd.Prism.Localization"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:fonts="using:FileShare.Presentation"
+    xmlns:models="using:FileShare.Presentation.Models"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:FileShare.Desktop.ViewModels"
     d:DesignHeight="640"
@@ -42,7 +43,7 @@
                 <!--  设备  -->
                 <Border Padding="12" Classes="panel">
                     <StackPanel Spacing="8">
-                        <TextBlock Classes="h1" Text="{loc:Tr '设备（以下三项需重启生效）'}" />
+                        <TextBlock Classes="h1" Text="{loc:Tr '本机'}" />
 
                         <Grid ColumnDefinitions="130,*">
                             <TextBlock Classes="label" Text="{loc:Tr '设备名称'}" />
@@ -63,7 +64,7 @@
                                 ItemsSource="{Binding DeviceTypeOptions}"
                                 SelectedItem="{Binding SelectedDeviceType}">
                                 <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:DeviceTypeOption">
+                                    <DataTemplate x:DataType="models:DeviceTypeOption">
                                         <TextBlock Text="{Binding Text}" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
@@ -86,30 +87,31 @@
                     </StackPanel>
                 </Border>
 
-                <!--  接收  -->
+                <!--  接收与保存  -->
                 <Border Padding="12" Classes="panel">
                     <StackPanel Spacing="8">
-                        <TextBlock Classes="h1" Text="{loc:Tr '接收'}" />
+                        <TextBlock Classes="h1" Text="{loc:Tr '接收与保存'}" />
 
                         <Grid ColumnDefinitions="130,*">
                             <TextBlock Classes="label" Text="{loc:Tr '保存目录'}" />
-                            <StackPanel
+                            <Grid
                                 Grid.Column="1"
-                                Orientation="Horizontal"
-                                Spacing="6">
+                                ColumnDefinitions="*,Auto,Auto"
+                                ColumnSpacing="6">
                                 <TextBox
-                                    Width="330"
-                                    Watermark="{loc:Tr '留空 = 按文件类型自动归类'}"
+                                    Watermark="{loc:Tr '留空 = 按文件类型自动归类到图片 / 视频 / 音乐 / 文档 / 下载'}"
                                     Text="{Binding SaveDirectory}" />
                                 <Button
+                                    Grid.Column="1"
                                     MinWidth="64"
                                     Command="{Binding BrowseSaveDirectoryCommand}"
                                     Content="{loc:Tr '浏览...'}" />
                                 <Button
+                                    Grid.Column="2"
                                     MinWidth="64"
                                     Command="{Binding ClearSaveDirectoryCommand}"
                                     Content="{loc:Tr '清除'}" />
-                            </StackPanel>
+                            </Grid>
                         </Grid>
 
                         <CheckBox
@@ -125,20 +127,20 @@
                 <!--  安全与发现  -->
                 <Border Padding="12" Classes="panel">
                     <StackPanel Spacing="8">
-                        <TextBlock Classes="h1" Text="{loc:Tr '安全与发现（重启生效）'}" />
+                        <TextBlock Classes="h1" Text="{loc:Tr '安全与发现'}" />
 
                         <CheckBox
-                            Content="{loc:Tr '启用 TLS 加密传输（双方都开启时自动升级为加密通道）'}"
+                            Content="{loc:Tr '传输加密（启用 TLS，双方都开启时自动升级为加密通道）'}"
                             IsChecked="{Binding TlsEnabled}" />
 
                         <CheckBox
-                            Content="{loc:Tr 'mDNS 发现（_fileshare._tcp，5353）'}"
+                            Content="{loc:Tr '启用 mDNS 发现'}"
                             IsChecked="{Binding EnableMdns}" />
                         <CheckBox
-                            Content="{loc:Tr 'UDP 组播发现（224.x）'}"
+                            Content="{loc:Tr '启用 UDP 组播发现'}"
                             IsChecked="{Binding EnableMulticast}" />
                         <CheckBox
-                            Content="{loc:Tr 'UDP 广播发现（子网内）'}"
+                            Content="{loc:Tr '启用 UDP 广播发现'}"
                             IsChecked="{Binding EnableBroadcast}" />
 
                         <Grid ColumnDefinitions="130,*">
@@ -175,7 +177,7 @@
                                 Text="{Binding NetworkBlacklistText}" />
                         </Grid>
 
-                        <Grid ColumnDefinitions="130,*,Auto">
+                        <Grid ColumnDefinitions="130,*">
                             <TextBlock Classes="label" Text="{loc:Tr '信任设备'}" />
                             <StackPanel
                                 Grid.Column="1"
@@ -190,12 +192,11 @@
                                     MinWidth="64"
                                     Command="{Binding RefreshTrustedDevicesCommand}"
                                     Content="{loc:Tr '刷新'}" />
+                                <Button
+                                    MinWidth="0"
+                                    Command="{Binding ClearTrustedDevicesCommand}"
+                                    Content="{loc:Tr '清除全部信任记录'}" />
                             </StackPanel>
-                            <Button
-                                Grid.Column="2"
-                                MinWidth="0"
-                                Command="{Binding ClearTrustedDevicesCommand}"
-                                Content="{loc:Tr '清除全部信任记录'}" />
                         </Grid>
 
                         <TextBlock
@@ -205,13 +206,13 @@
                     </StackPanel>
                 </Border>
 
-                <!--  性能  -->
+                <!--  并行传输  -->
                 <Border Padding="12" Classes="panel">
                     <StackPanel Spacing="8">
-                        <TextBlock Classes="h1" Text="{loc:Tr '发送'}" />
+                        <TextBlock Classes="h1" Text="{loc:Tr '并行传输'}" />
 
                         <Grid ColumnDefinitions="130,*">
-                            <TextBlock Classes="label" Text="{loc:Tr '同时发送数'}" />
+                            <TextBlock Classes="label" Text="{loc:Tr '并行传输数'}" />
                             <StackPanel
                                 Grid.Column="1"
                                 Orientation="Horizontal"
@@ -220,30 +221,16 @@
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     Classes="muted"
-                                    Text="{loc:Tr '1 = 逐个发送（默认）；2~4 可提升大量小文件的吞吐'}" />
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid ColumnDefinitions="130,*">
-                            <TextBlock Classes="label" Text="{loc:Tr '上传限速'}" />
-                            <StackPanel
-                                Grid.Column="1"
-                                Orientation="Horizontal"
-                                Spacing="8">
-                                <TextBox Width="80" Text="{Binding UploadLimitText}" />
-                                <TextBlock
-                                    VerticalAlignment="Center"
-                                    Classes="muted"
-                                    Text="{loc:Tr 'KB/s，0 = 不限速（重启生效）'}" />
+                                    Text="{loc:Tr '同时进行的文件传输数量，默认 1'}" />
                             </StackPanel>
                         </Grid>
                     </StackPanel>
                 </Border>
 
-                <!--  窗口与托盘  -->
+                <!--  托盘  -->
                 <Border Padding="12" Classes="panel">
                     <StackPanel Spacing="8">
-                        <TextBlock Classes="h1" Text="{loc:Tr '窗口与托盘'}" />
+                        <TextBlock Classes="h1" Text="{loc:Tr '托盘'}" />
 
                         <CheckBox
                             Content="{loc:Tr '最小化时隐藏到系统托盘'}"
@@ -262,10 +249,10 @@
                 <!--  LocalSend 互通  -->
                 <Border Padding="12" Classes="panel">
                     <StackPanel Spacing="8">
-                        <TextBlock Classes="h1" Text="{loc:Tr 'LocalSend 互通（官方客户端可直接发送到本机）'}" />
+                        <TextBlock Classes="h1" Text="{loc:Tr 'LocalSend 互通'}" />
 
                         <CheckBox
-                            Content="{loc:Tr '启用 LocalSend 接收服务（端口 53317）'}"
+                            Content="{loc:Tr '启用 LocalSend 协议兼容'}"
                             IsChecked="{Binding LocalSendEnabled}" />
 
                         <Grid ColumnDefinitions="130,*">
@@ -293,17 +280,13 @@
                                 Text="{Binding LocalSendEndpointText}" />
                         </Grid>
 
-                        <TextBlock
-                            Classes="muted"
-                            Text="{loc:Tr '启用后手机上的 LocalSend 应能看到本机；若看不到，可在官方客户端里手动填写上面的地址。'}"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
+                        </StackPanel>
                 </Border>
 
                 <!--  网页分享  -->
                 <Border Padding="12" Classes="panel">
                     <StackPanel Spacing="8">
-                        <TextBlock Classes="h1" Text="{loc:Tr '网页分享（手机浏览器直接传文件）'}" />
+                        <TextBlock Classes="h1" Text="{loc:Tr '网页分享'}" />
 
                         <CheckBox
                             Content="{loc:Tr '启用网页分享（无需安装 App，浏览器输入 PIN 即可上传）'}"
@@ -317,98 +300,107 @@
                                 Text="{Binding WebSharePortText}" />
                         </Grid>
 
-                        <Grid ColumnDefinitions="130,*,Auto">
+                        <Grid ColumnDefinitions="130,*">
                             <TextBlock Classes="label" Text="{loc:Tr '访问地址'}" />
-                            <TextBlock
+                            <StackPanel
                                 Grid.Column="1"
-                                VerticalAlignment="Center"
-                                Classes="accent"
-                                Text="{Binding WebShareUrlText}"
-                                TextWrapping="Wrap" />
-                            <Button
-                                Grid.Column="2"
-                                MinWidth="0"
-                                Command="{Binding OpenWebShareCommand}"
-                                Content="{loc:Tr '打开'}" />
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Classes="accent"
+                                    Text="{Binding WebShareUrlText}"
+                                    TextWrapping="Wrap" />
+                                <Button
+                                    MinWidth="0"
+                                    Command="{Binding OpenWebShareCommand}"
+                                    Content="{loc:Tr '打开'}" />
+                            </StackPanel>
                         </Grid>
 
-                        <Grid ColumnDefinitions="130,*,Auto">
+                        <Grid ColumnDefinitions="130,*">
                             <TextBlock Classes="label" Text="PIN" />
-                            <TextBlock
+                            <StackPanel
                                 Grid.Column="1"
-                                VerticalAlignment="Center"
-                                FontWeight="Bold"
-                                Text="{Binding WebSharePinText}" />
-                            <Button
-                                Grid.Column="2"
-                                MinWidth="0"
-                                Command="{Binding RegenerateWebSharePinCommand}"
-                                Content="{loc:Tr '重新生成'}" />
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontWeight="Bold"
+                                    Text="{Binding WebSharePinText}" />
+                                <Button
+                                    MinWidth="0"
+                                    Command="{Binding RegenerateWebSharePinCommand}"
+                                    Content="{loc:Tr '重新生成'}" />
+                            </StackPanel>
                         </Grid>
-
-                        <TextBlock
-                            Classes="muted"
-                            Text="{loc:Tr '保存后立即生效；手机与电脑在同一局域网即可访问。收到的文件会存到「保存目录」（留空则为下载目录）。'}"
-                            TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
                 <!--  界面风格  -->
                 <Border Padding="12" Classes="panel">
                     <StackPanel Spacing="8">
-                        <TextBlock Classes="h1" Text="{loc:Tr '界面风格'}" />
+                        <TextBlock Classes="h1" Text="{loc:Tr '外观'}" />
 
-                        <Grid ColumnDefinitions="130,*,Auto">
+                        <Grid ColumnDefinitions="130,*">
                             <TextBlock Classes="label" Text="{loc:Tr '界面语言'}" />
-                            <ComboBox
+                            <StackPanel
                                 Grid.Column="1"
-                                MinWidth="180"
-                                HorizontalAlignment="Left"
-                                ItemsSource="{Binding LanguageOptions}"
-                                SelectedValue="{Binding SelectedLanguageCode}"
-                                SelectedValueBinding="{Binding Code}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:LanguageOption">
-                                        <TextBlock Text="{Binding Text}" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <Button
-                                Grid.Column="2"
-                                Margin="6,0,0,0"
-                                Command="{Binding ReloadLanguagesCommand}"
-                                Content="{loc:Tr '重载语言包'}"
-                                ToolTip.Tip="{loc:Tr '读取 i18n 目录下的语言包文件，修改译文或新增语言后立即生效'}" />
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <ComboBox
+                                    MinWidth="180"
+                                    HorizontalAlignment="Left"
+                                    ItemsSource="{Binding LanguageOptions}"
+                                    SelectedValue="{Binding SelectedLanguageCode}"
+                                    SelectedValueBinding="{Binding Code}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:LanguageOption">
+                                            <TextBlock Text="{Binding Text}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Classes="muted"
+                                    Text="{loc:Tr '保存后立即生效'}" />
+                                <Button
+                                    Command="{Binding ReloadLanguagesCommand}"
+                                    Content="{loc:Tr '重载语言包'}"
+                                    ToolTip.Tip="{loc:Tr '读取 i18n 目录下的语言包文件，修改译文或新增语言后立即生效'}" />
+                            </StackPanel>
                         </Grid>
-                        <TextBlock
-                            Classes="muted"
-                            Text="{loc:Tr '保存后立即生效，界面会按新语言刷新。'}"
-                            TextWrapping="Wrap" />
                         <TextBlock
                             Classes="muted"
                             Text="{loc:Tr '语言包位于应用数据目录的 i18n 文件夹，可直接编辑 JSON 或新增文件来增加语言。'}"
                             TextWrapping="Wrap" />
-                        <Grid ColumnDefinitions="130,*,Auto">
+                        <Grid ColumnDefinitions="130,*">
                             <TextBlock Classes="label" Text="{loc:Tr '界面主题'}" />
-                            <ComboBox
+                            <StackPanel
                                 Grid.Column="1"
-                                MinWidth="220"
-                                HorizontalAlignment="Left"
-                                ItemsSource="{Binding ThemeOptions}"
-                                SelectedValue="{Binding SelectedThemeId}"
-                                SelectedValueBinding="{Binding Id}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:ThemeOption">
-                                        <TextBlock Text="{Binding Name}" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <Button
-                                Grid.Column="2"
-                                Margin="6,0,0,0"
-                                Command="{Binding ReloadThemesCommand}"
-                                Content="{loc:Tr '重载主题'}"
-                                ToolTip.Tip="{loc:Tr '读取 themes 目录下的主题包文件，修改配色或新增主题后立即生效'}" />
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <ComboBox
+                                    MinWidth="220"
+                                    HorizontalAlignment="Left"
+                                    ItemsSource="{Binding ThemeOptions}"
+                                    SelectedValue="{Binding SelectedThemeId}"
+                                    SelectedValueBinding="{Binding Id}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:ThemeOption">
+                                            <TextBlock Text="{Binding Name}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Classes="muted"
+                                    Text="{loc:Tr '保存后立即生效'}" />
+                                <Button
+                                    Command="{Binding ReloadThemesCommand}"
+                                    Content="{loc:Tr '重载主题'}"
+                                    ToolTip.Tip="{loc:Tr '读取 themes 目录下的主题包文件，修改配色或新增主题后立即生效'}" />
+                            </StackPanel>
                         </Grid>
                         <TextBlock
                             Classes="muted"

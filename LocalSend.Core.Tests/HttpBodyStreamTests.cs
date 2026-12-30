@@ -5,6 +5,7 @@ using System.Text;
 using LocalSend.Core.Http.Server;
 using LocalSend.Core.Http.State;
 using LocalSend.Core.Model;
+using Xunit;
 
 namespace LocalSend.Core.Tests;
 

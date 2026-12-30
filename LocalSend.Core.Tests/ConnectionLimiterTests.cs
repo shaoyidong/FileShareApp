@@ -1,5 +1,6 @@
 using System.Net;
 using LocalSend.Core.Http.Server;
+using Xunit;
 
 namespace LocalSend.Core.Tests;
 

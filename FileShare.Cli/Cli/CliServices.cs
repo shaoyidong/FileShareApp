@@ -38,7 +38,6 @@ internal static class CliServices
             TransferPort = settings.TransferPort,
             TlsEnabled = settings.TlsEnabled,
             ConflictPolicy = settings.ConflictPolicy,
-            UploadLimitKBps = settings.UploadLimitKBps,
             DiscoveryOptions = discoveryEnabled ? DiscoveryOptions.FromSettings(settings) : DisabledDiscovery()
         };
 
@@ -296,7 +295,9 @@ internal sealed class NoopFileTransferService : IFileTransferService
         string senderId,
         string? relativePath = null,
         string? fileNameOverride = null,
-        CancellationToken cancellationToken = default) => Task.FromResult(false);
+        string? senderDeviceName = null,
+        CancellationToken cancellationToken = default
+        ) => Task.FromResult(false);
 
     public Task<bool> SendTextMessageAsync(
         string text,

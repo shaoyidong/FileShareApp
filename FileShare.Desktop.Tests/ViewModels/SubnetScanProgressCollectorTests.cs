@@ -1,9 +1,10 @@
 using FileShare.Core.Models;
 using FileShare.Core.Network.Discovery;
-using FileShare.Desktop.Helpers;
+using FileShare.Presentation.Helpers;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.ViewModels;
 

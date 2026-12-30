@@ -26,6 +26,8 @@ public partial class TcpFileTransferService
             FileName = request.FileName,
             FileSize = request.FileSize,
             SenderId = request.SenderId,
+            // 对端在请求里声明的设备名：未发现该设备时仍能显示「来自 xxx」并写入历史
+            SenderDeviceName = string.IsNullOrWhiteSpace(request.SenderDeviceName) ? null : request.SenderDeviceName,
             ReceiverId = request.ReceiverId,
             Status = TransferStatus.Pending,
             Direction = TransferDirection.Receive,
@@ -475,7 +477,16 @@ public partial class TcpFileTransferService
                     transferInfo.SavedFileName is { } savedName &&
                     transferInfo.SavePath is { } savedDirectory)
                 {
-                    valid = _fileStore.Commit(partPath, Path.Combine(savedDirectory, savedName));
+                    valid = _fileStore.Commit(
+                        partPath,
+                        Path.Combine(savedDirectory, savedName),
+                        out var committedPath);
+                    if (valid)
+                    {
+                        transferInfo.FilePath = committedPath;
+                        transferInfo.SavePath = Path.GetDirectoryName(committedPath) ?? savedDirectory;
+                        transferInfo.SavedFileName = Path.GetFileName(committedPath);
+                    }
                 }
                 else
                 {

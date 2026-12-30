@@ -240,7 +240,7 @@ namespace FileShare.Core.Network
 
                 if (startTasks.Count > 0)
                 {
-                    await Task.WhenAll(startTasks);
+                    await Task.WhenAll(startTasks).ConfigureAwait(false);
                 }
 
                 _cts = new CancellationTokenSource();
@@ -292,7 +292,7 @@ namespace FileShare.Core.Network
 
                 if (stopTasks.Count > 0)
                 {
-                    await Task.WhenAll(stopTasks);
+                    await Task.WhenAll(stopTasks).ConfigureAwait(false);
                 }
             }
             finally
@@ -310,6 +310,10 @@ namespace FileShare.Core.Network
 
         public async Task SendServiceQueryAsync()
         {
+            // 手动刷新 / 重新扫描时顺便清理过期设备：应用在后台期间清理循环可能被系统挂起，
+            // 下次刷新时补一次，保证离线设备不会一直残留。
+            CleanupExpiredDevices();
+
             var queryTasks = new List<Task>();
             if (_mdns is not null)
             {
@@ -326,7 +330,7 @@ namespace FileShare.Core.Network
 
             if (queryTasks.Count > 0)
             {
-                await Task.WhenAll(queryTasks);
+                await Task.WhenAll(queryTasks).ConfigureAwait(false);
             }
         }
 

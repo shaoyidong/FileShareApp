@@ -1,6 +1,7 @@
 using Avalonia.Styling;
 using FileShare.Desktop.Themes;
 using System.Text.Json;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Theming;
 
@@ -68,7 +69,7 @@ public class ToolTipRuntimeStyleTests
     /// XP 经典蓝专属缺陷：工具栏是蓝底白字（<c>Border.toolbar TextBlock → White</c>），
     /// 而 ToolTip 的 Popup 逻辑父正是工具栏里的按钮，这条后代选择器会命中 tip 内部文字，
     /// 把浅黄底上的提示刷成白字，几乎不可读。
-    /// 修复方式是在 WinXP.axaml 里加一条特异性更高的
+    /// 修复方式是在 WinXPSkin.axaml 里加一条特异性更高的
     /// <c>Border.toolbar ToolTip TextBlock → FsTooltipTextBrush</c> 规则。
     /// </summary>
     [Fact]

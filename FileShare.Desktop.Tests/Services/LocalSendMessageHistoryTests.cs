@@ -8,6 +8,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Services;
 
@@ -195,7 +196,7 @@ public class LocalSendMessageHistoryTests
         {
             foreach (var c in clients)
             {
-                try { await c.WaitAsync(TimeSpan.FromMilliseconds(200)); } catch { /* ignore */ }
+                try { await c.WaitAsync(TimeSpan.FromMilliseconds(200), ct); } catch { /* ignore */ }
             }
         }
     }

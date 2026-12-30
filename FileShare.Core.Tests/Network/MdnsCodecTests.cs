@@ -1,5 +1,6 @@
 using System.Net;
 using FileShare.Core.Network.Mdns;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 
@@ -122,8 +123,8 @@ public class MdnsCodecTests
         // Assert
         Assert.NotNull(decoded);
         Assert.False(decoded!.IsResponse);
-        Assert.Single(decoded.Questions);
-        Assert.Equal(ServiceType, decoded.Questions[0].Name);
+        var item = Assert.Single(decoded.Questions);
+        Assert.Equal(ServiceType, item.Name);
         Assert.Equal(MdnsCodec.TypePTR, decoded.Questions[0].Type);
     }
 

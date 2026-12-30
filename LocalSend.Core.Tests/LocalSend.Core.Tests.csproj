@@ -19,11 +19,6 @@
     </PackageReference>
     <PackageReference Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
-
-  <ItemGroup>
-    <Using Include="Xunit" />
-  </ItemGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\LocalSend.Core\LocalSend.Core.csproj" />
   </ItemGroup>

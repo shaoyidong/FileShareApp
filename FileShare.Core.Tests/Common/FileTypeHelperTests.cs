@@ -3,6 +3,7 @@ using FileShare.Core.Services;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Xunit;
 
 namespace FileShare.Core.Tests.Common
 {

@@ -5,6 +5,7 @@ using Android.OS;
 using AndroidX.Core.App;
 using FileShare.Core.Models;
 using FileShare.Mobile.Localization;
+using FileShare.Mobile.Services;
 using static Microsoft.Maui.ApplicationModel.Platform;
 using Intent = Android.Content.Intent;
 
@@ -19,7 +20,6 @@ public class AndroidDataSyncForegroundService : Service
     private static readonly string CHANNEL_DESCRIPTION = L.Get("用于在后台保持文件传输活跃");
 
     private IBinder? _binder;
-    private bool _isRunning;
 
     public override void OnCreate()
     {
@@ -40,22 +40,31 @@ public class AndroidDataSyncForegroundService : Service
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
-        if (!_isRunning)
+        // 每次收到启动请求都必须调用 StartForeground；重复 startForegroundService 时跳过会触发
+        // Android 的 ForegroundServiceDidNotStartInTimeException。
+        var notification = CreateNotification(
+            L.Get("文件传输服务"), L.Get("正在等待传输任务"));
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.Q)
         {
-            _isRunning = true;
-            StartForeground(NOTIFICATION_ID, CreateNotification(
-                L.Get("文件传输服务"), L.Get("正在等待传输任务")));
+#pragma warning disable CA1416 // 验证平台兼容性
+            StartForeground(NOTIFICATION_ID, notification, ForegroundService.TypeDataSync);
+#pragma warning restore CA1416 // 验证平台兼容性
+        }
+        else
+        {
+            StartForeground(NOTIFICATION_ID, notification);
         }
 
+        AndroidFileTransferForegroundService.NotifyForegroundStarted();
         return StartCommandResult.Sticky;
     }
 
     public override void OnDestroy()
     {
         base.OnDestroy();
-        _isRunning = false;
         // 使用兼容 API 停止前台通知
         ServiceCompat.StopForeground(this, 1);
+        AndroidFileTransferForegroundService.NotifyServiceDestroyed();
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("android26.0")]
@@ -83,7 +92,7 @@ public class AndroidDataSyncForegroundService : Service
 #endif
     }
 
-    private Notification? CreateNotification(string title, string message)
+    private Notification CreateNotification(string title, string message)
     {
         Intent intent = new Intent(this, typeof(MainActivity));
 
@@ -119,7 +128,7 @@ public class AndroidDataSyncForegroundService : Service
             ?.SetVisibility(NotificationCompat.VisibilityPublic)
             ?.SetAutoCancel(false);
 
-        return builder?.Build();
+        return builder?.Build() ?? throw new InvalidOperationException("创建前台服务通知失败");
     }
 
     private void UpdateNotification(FileTransferInfo info, string? defaultMessage = null)

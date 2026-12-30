@@ -4,6 +4,7 @@ using FileShare.Core.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
 using System.Linq;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 
@@ -85,7 +86,7 @@ public class ResumeTransferTests
         private readonly TcpFileTransferService _receiver;
         private readonly int _port;
         private readonly CollectingLoggerFactory _loggerFactory;
-        private long _baselineReceived;
+        private readonly long _baselineReceived;
 
         private TransferHarness(
             TcpFileTransferService sender,

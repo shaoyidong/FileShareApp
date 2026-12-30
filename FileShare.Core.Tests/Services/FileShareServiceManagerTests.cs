@@ -5,6 +5,7 @@ using FileShare.Core.Network;
 using FileShare.Core.Network.Discovery;
 using FileShare.Core.Services;
 using Moq;
+using Xunit;
 
 namespace FileShare.Core.Tests.Services;
 
@@ -262,7 +263,9 @@ public class FileShareServiceManagerTests
         var devices = await manager.ScanSubnetAsync("192.168.1.0/24", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, devices.Count);
+#pragma warning disable CA1861 // 不要将常量数组作为参数
         Assert.Equal(new[] { "p1", "p2" }, _discovery.InjectedDevices.Select(d => d.DeviceId));
+#pragma warning restore CA1861 // 不要将常量数组作为参数
         Assert.Equal(5400, devices[0].Port);
         Assert.Equal(6000, devices[1].Port);
     }
@@ -310,7 +313,9 @@ public class FileShareServiceManagerTests
 
             Assert.True(ok);
             Assert.Equal(2, progress.Items.Count);
+#pragma warning disable CA1861 // 不要将常量数组作为参数
             Assert.Equal(new[] { 1, 2 }, progress.Items.Select(item => item.Index).OrderBy(x => x));
+#pragma warning restore CA1861 // 不要将常量数组作为参数
             Assert.All(progress.Items, item => Assert.True(item.Success));
         }
         finally
@@ -406,6 +411,7 @@ public class FileShareServiceManagerTests
 
         public IReadOnlyCollection<DeviceInfo>? GetDiscoveredDevices() => Array.Empty<DeviceInfo>();
 
+        
         public void RaiseDiscovered(DeviceInfo device) => OnDeviceDiscovered?.Invoke(device);
 
         public void RaiseRemoved(string deviceId) => OnDeviceRemoved?.Invoke(deviceId);
@@ -456,6 +462,7 @@ public class FileShareServiceManagerTests
             string senderId,
             string? relativePath = null,
             string? fileNameOverride = null,
+            string? senderDeviceName = null,
             CancellationToken cancellationToken = default)
         {
             LastSendFile = (filePath, targetDevice.DeviceId, senderId);

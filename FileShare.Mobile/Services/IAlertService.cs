@@ -1,17 +1,13 @@
-using System;
-using System.Collections.Generic;
-using System.Text;
+using FileShare.Presentation.Services;
 
 namespace FileShare.Mobile.Services
 {
-    public interface IAlertService
+    /// <summary>
+    /// 移动端提示能力：继承共享的消息框契约（单按钮提示 / 双按钮确认），
+    /// 并扩展 Toast、Snackbar、操作面板与文本输入框。
+    /// </summary>
+    public interface IAlertService : IMessageBoxService
     {
-        // For alerts with "OK" only (no cancellation)
-        Task DisplayAlertAsync(string title, string message, string accept);
-
-        // For confirmation alerts (with "Accept" and "Cancel" buttons)
-        Task<bool> DisplayAlertAsync(string title, string message, string accept, string cancel);
-
         Task DisplayToastAsync(string message, double textSize = 14);
 
         Task DisplaySnackbarAsync(string message, Action? action = null,

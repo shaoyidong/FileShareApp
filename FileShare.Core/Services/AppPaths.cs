@@ -14,6 +14,15 @@ public static class AppPaths
     public const string DataDirectoryVariable = "FILESHARE_DATA_DIR";
 
     /// <summary>
+    /// 获取当前应用名：优先入口程序集名，取不到时回退为 <c>FileShare</c>。
+    /// 数据目录等路径都以它为默认值，避免在各处重复写死应用名。
+    /// </summary>
+    public static string GetAppName()
+    {
+        return Assembly.GetEntryAssembly()?.GetName().Name ?? "FileShare";
+    }
+
+    /// <summary>
     /// 获取数据根目录（配置、数据库、日志、证书都在其下）。
     /// </summary>
     /// <param name="appName">应用名，默认取入口程序集名。</param>
@@ -25,10 +34,7 @@ public static class AppPaths
             return Path.GetFullPath(overridden.Trim());
         }
 
-        var name = string.IsNullOrWhiteSpace(appName)
-            ? Assembly.GetEntryAssembly()?.GetName().Name ?? "FileShare"
-            : appName;
-
+        var name = string.IsNullOrWhiteSpace(appName) ? GetAppName() : appName;
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         return Path.Combine(appData, name);
     }

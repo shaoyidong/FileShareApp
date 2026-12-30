@@ -1,3 +1,4 @@
+using FileShare.Presentation.Dialogs;
 using Avalonia;
 using FileShare.Core.Models;
 using FileShare.Desktop.Services;
@@ -7,6 +8,9 @@ using FileShare.Presentation;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Xunit;
+using FileShare.Presentation.Services;
+using FileShare.Presentation.Models;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Desktop.Tests.ViewModels;
 
@@ -20,13 +24,13 @@ public class DialogViewModelTests
     {
         public string? LastText { get; private set; }
 
-        public Task<bool> SetTextAsync(string text, Visual? visual = null)
+        public Task<bool> SetTextAsync(string text)
         {
             LastText = text;
             return Task.FromResult(true);
         }
 
-        public Task<ClipboardContent?> ReadAsync(Visual? visual = null) =>
+        public Task<ClipboardContent?> ReadAsync() =>
             Task.FromResult<ClipboardContent?>(null);
     }
 
@@ -45,7 +49,7 @@ public class DialogViewModelTests
 
         viewModel.OnDialogOpened(new DialogParameters
         {
-            [SendTextViewModel.DialogKeys.TargetDeviceName] = "手机"
+            [DialogContracts.SendText.TargetDeviceName] = "手机"
         });
 
         Assert.Contains("手机", viewModel.TargetText);
@@ -62,7 +66,7 @@ public class DialogViewModelTests
 
         var result = Assert.Single(results);
         Assert.Equal(ButtonResult.Ok, result.Result);
-        Assert.Equal("你好", result.Parameters.GetValue<string>(SendTextViewModel.DialogKeys.Text));
+        Assert.Equal("你好", result.Parameters.GetValue<string>(DialogContracts.SendText.Text));
     }
 
     [Fact]
@@ -87,7 +91,7 @@ public class DialogViewModelTests
 
         var result = Assert.Single(results);
         Assert.Equal(ButtonResult.Cancel, result.Result);
-        Assert.False(result.Parameters.ContainsKey(SendTextViewModel.DialogKeys.Text));
+        Assert.False(result.Parameters.ContainsKey(DialogContracts.SendText.Text));
     }
 
     [Fact]
@@ -105,14 +109,14 @@ public class DialogViewModelTests
 
         viewModel.OnDialogOpened(new DialogParameters
         {
-            [ReceiveRequestViewModel.DialogKeys.Transfer] = transfer,
-            [ReceiveRequestViewModel.DialogKeys.SaveDirectory] = @"D:\Downloads",
-            [ReceiveRequestViewModel.DialogKeys.SenderName] = "手机"
+            [DialogContracts.ReceiveRequest.Transfer] = transfer,
+            [DialogContracts.ReceiveRequest.SaveDirectory] = @"D:\Downloads",
+            [DialogContracts.ReceiveRequest.SenderName] = "手机"
         });
 
         Assert.Contains("手机", viewModel.SenderText);
         Assert.Equal("photo.jpg", viewModel.FileText);
-        Assert.Contains("2.0", viewModel.SizeText);
+        Assert.Contains("2 KB", viewModel.SizeText);
         Assert.Equal(@"D:\Downloads", viewModel.DirectoryText);
     }
 
@@ -127,7 +131,7 @@ public class DialogViewModelTests
 
         var result = Assert.Single(results);
         Assert.Equal(ButtonResult.Ok, result.Result);
-        var choice = result.Parameters.GetValue<ReceiveRequestResult>(ReceiveRequestViewModel.DialogKeys.Result);
+        var choice = result.Parameters.GetValue<ReceiveRequestResult>(DialogContracts.ReceiveRequest.Result);
         Assert.True(choice.Accept);
         Assert.True(choice.AlwaysAccept);
     }
@@ -142,7 +146,7 @@ public class DialogViewModelTests
 
         var result = Assert.Single(results);
         Assert.Equal(ButtonResult.No, result.Result);
-        var choice = result.Parameters.GetValue<ReceiveRequestResult>(ReceiveRequestViewModel.DialogKeys.Result);
+        var choice = result.Parameters.GetValue<ReceiveRequestResult>(DialogContracts.ReceiveRequest.Result);
         Assert.False(choice.Accept);
         Assert.False(choice.AlwaysAccept);
     }
@@ -154,8 +158,8 @@ public class DialogViewModelTests
 
         viewModel.OnDialogOpened(new DialogParameters
         {
-            [MessageReceivedViewModel.DialogKeys.SenderName] = "手机",
-            [MessageReceivedViewModel.DialogKeys.Message] = "全文内容"
+            [DialogContracts.MessageReceived.SenderName] = "手机",
+            [DialogContracts.MessageReceived.Message] = "全文内容"
         });
 
         Assert.Contains("手机", viewModel.SenderText);
@@ -170,7 +174,7 @@ public class DialogViewModelTests
 
         viewModel.OnDialogOpened(new DialogParameters
         {
-            [MessageReceivedViewModel.DialogKeys.Message] = "全文内容"
+            [DialogContracts.MessageReceived.Message] = "全文内容"
         });
 
         await viewModel.CopyCommand.ExecuteAsync(null);

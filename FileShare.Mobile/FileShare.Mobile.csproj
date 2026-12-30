@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>		
 		<TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks>
 		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.26100.0</TargetFrameworks>
@@ -37,8 +37,9 @@
 		<ApplicationId>com.yidongshao.fileshare</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>2.1</ApplicationDisplayVersion>
-		<ApplicationVersion>21</ApplicationVersion>
+		<Version>2.2.0</Version>
+		<ApplicationDisplayVersion>2.2.0</ApplicationDisplayVersion>
+		<ApplicationVersion>22</ApplicationVersion>
 
 		<!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
 		<WindowsPackageType>None</WindowsPackageType>
@@ -106,11 +107,15 @@
 		<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#17171a" BaseSize="128,128" />
 
 		<!-- Images -->
-		<MauiImage Include="Resources\Images\*" />
-		<MauiImage Update="Resources\Images\dotnet_bot.png" Resize="True" BaseSize="300,185" />
+		<MauiImage Include="Resources\Images\dotnet_bot.png" Resize="True" BaseSize="300,185" />
+		<MauiImage Include="..\FileShare.Presentation\Assets\logo.png" Link="Resources\Images\logo.png" />
 		
 		<!-- Custom Fonts -->
-		<MauiFont Include="Resources\Fonts\*" />
+		<MauiFont Include="Resources\Fonts\OpenSans-Regular.ttf" />
+		<MauiFont Include="Resources\Fonts\OpenSans-Semibold.ttf" />
+		<MauiFont Include="Resources\Fonts\SegoeUI-Semibold.ttf" />
+		<MauiFont Include="..\FileShare.Presentation\Assets\Fonts\FluentSystemIcons-Regular.ttf" Link="Resources\Fonts\FluentSystemIcons-Regular.ttf" />
+		<EmbeddedResource Include="..\FileShare.Presentation\Assets\qq-qr.png" Link="Assets\qq-qr.png" LogicalName="FileShare.Mobile.Assets.qq-qr.png" />
 
 		<!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
@@ -125,12 +130,6 @@
 	</ItemGroup>-->
 
 	<ItemGroup>
-    <EmbeddedResource Include="Localization\packs\*.json">
-      <LogicalName>FileShare.Mobile.Localization.packs.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-
-	<ItemGroup>
     <PackageReference Include="CommunityToolkit.Maui" Version="16.0.0" />
     <!-- 框架层 i18n 机制（Loc / 语言包加载 / 源语言声明），与桌面端保持一致 -->
     <PackageReference Include="Shyd.Prism.Core" Version="1.1.0" />
@@ -140,8 +139,9 @@
     <PackageReference Include="Syncfusion.Maui.Toolkit" Version="1.0.13" />
     <PackageReference Include="Serilog" Version="4.4.2" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1" />
-    <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
-    <PackageReference Include="Serilog.Sinks.Debug" Version="3.0.1" />
+    <!-- MAUI/WindowsAppSDK 的 Windows 投影引用 WinRT.Runtime 2.3.1，而 Microsoft.Windows.SDK.NET.Ref
+         自带的是 2.2.0，构建时会产生大量 MSB3277 版本冲突警告；显式引用同版本 CsWinRT 统一版本。 -->
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -150,6 +150,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FileShare.Core\FileShare.Core.csproj" />
+    <ProjectReference Include="..\FileShare.Logging\FileShare.Logging.csproj" />
     <ProjectReference Include="..\FileShare.Presentation\FileShare.Presentation.csproj" />
     <ProjectReference Include="..\FileShare.LocalSend\FileShare.LocalSend.csproj" />
   </ItemGroup>

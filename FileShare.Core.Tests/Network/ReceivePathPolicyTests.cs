@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using System.Net;
 using System.Net.Sockets;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 

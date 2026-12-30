@@ -1,3 +1,4 @@
+using System;
 using FileShare.Mobile.ViewModels;
 
 namespace FileShare.Mobile.Views;
@@ -8,5 +9,6 @@ public partial class AboutPage : ContentPage
     {
         InitializeComponent();
         BindingContext = viewModel;
+        Unloaded += (_, _) => viewModel.Dispose();
     }
 }

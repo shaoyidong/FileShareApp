@@ -6,6 +6,7 @@ using FileShare.Desktop.Theming;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using FileShare.Presentation.Services;
 
 namespace FileShare.Desktop.Services;
 

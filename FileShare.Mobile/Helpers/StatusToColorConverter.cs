@@ -1,5 +1,7 @@
+using System;
 using System.Globalization;
 using FileShare.Core.Models;
+using FileShare.Presentation.Models;
 using Microsoft.Maui.Converters;
 using Microsoft.Maui.Graphics;
 
@@ -7,25 +9,30 @@ namespace FileShare.Mobile.Helpers;
 
 public class StatusToColorConverter : IValueConverter
 {
+    private static readonly Color CompletedColor = Create(TransferPalette.Completed);
+    private static readonly Color FailedColor = Create(TransferPalette.Failed);
+    private static readonly Color TransferringColor = Create(TransferPalette.Transferring);
+    private static readonly Color PendingColor = Create(TransferPalette.Pending);
+    private static readonly Color CancelledColor = Create(TransferPalette.Cancelled);
+    private static readonly Color UnknownColor = Create(TransferPalette.Unknown);
+
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is TransferStatus status)
+        return value is TransferStatus status ? status switch
         {
-            return status switch
-            {
-                TransferStatus.Completed => Color.FromArgb("#2ecc71"),
-                TransferStatus.Failed => Color.FromArgb("#e74c3c"),
-                TransferStatus.Transferring => Color.FromArgb("#3498db"),
-                TransferStatus.Pending => Color.FromArgb("#f39c12"),
-                TransferStatus.Cancelled => Color.FromArgb("#95a5a6"),
-                _ => Color.FromArgb("#7f8c8d")
-            };
-        }
-        return Color.FromArgb("#7f8c8d");
+            TransferStatus.Completed => CompletedColor,
+            TransferStatus.Failed => FailedColor,
+            TransferStatus.Transferring => TransferringColor,
+            TransferStatus.Pending => PendingColor,
+            TransferStatus.Cancelled => CancelledColor,
+            _ => UnknownColor
+        } : UnknownColor;
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
     }
+
+    private static Color Create(RgbColor color) => Color.FromRgb(color.R, color.G, color.B);
 }

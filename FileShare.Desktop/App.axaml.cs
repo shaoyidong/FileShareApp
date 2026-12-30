@@ -1,3 +1,5 @@
+using FileShare.Presentation.Dialogs;
+using ITrayService = FileShare.Desktop.Services.ITrayService;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -6,6 +8,7 @@ using Avalonia.Data.Core.Plugins;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using FileShare.Presentation.Localization;
 using FileShare.Core.Services;
 using FileShare.Desktop.Services;
 using Shyd.Prism.Dialogs;
@@ -24,6 +27,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using FileShare.Desktop.Helpers;
+using FileShare.Presentation.Helpers;
+using FileShare.Presentation.Services;
 
 namespace FileShare.Desktop
 {
@@ -66,7 +71,7 @@ namespace FileShare.Desktop
                 // 关键顺序：Loc.Initialize 必须早于任何解析 / 访问 Loc 的代码——
                 // IUiPreferencesService 构造时会调用 Loc.Packs 校验语言代码，若它先于 Initialize
                 // 触发 Loc 的懒加载，兜底目录就是程序基目录，会在应用根目录建出空 i18n 文件夹。
-                Loc.Initialize(dataDirectory, FileShare.Desktop.Localization.AppLanguagePacks.BuiltIn,
+                Loc.Initialize(dataDirectory, AppLanguagePacks.BuiltIn,
                     new SourceLanguage("zh-CN", "简体中文"));
 
                 var uiPreferences = _serviceProvider?.GetService<IUiPreferencesService>();
@@ -247,16 +252,16 @@ namespace FileShare.Desktop
                         break;
                     case 7:
                         // DialogService 弹窗自检：先开内容弹窗（UserControl + DialogWindow 宿主，
-                        // 按名称 / 按 VM 类型打开），再开关于窗口并让它保持活跃，
+                        // 统一按名称常量打开），再开关于窗口并让它保持活跃，
                         // 供 case 8 截图 + case 9 验证失活收起
                         var dialogs = provider.GetRequiredService<IDialogService>();
-                        dialogs.Show(SendTextViewModel.DialogKeys.DialogName);
+                        dialogs.Show(DialogContracts.SendText.Name);
                         // 非激活内容弹窗（ShowActivated=false 由 VM 配置宿主）：验证宿主配置路径
-                        dialogs.Show<MessageReceivedViewModel>(new DialogParameters
+                        dialogs.Show(DialogContracts.MessageReceived.Name, new DialogParameters
                         {
-                            [MessageReceivedViewModel.DialogKeys.Message] = "冒烟自检：文本消息内容弹窗"
+                            [DialogContracts.MessageReceived.Message] = "冒烟自检：文本消息内容弹窗"
                         });
-                        dialogs.Show<AboutViewModel>();
+                        dialogs.Show(DialogContracts.About.Name);
                         LogSkinState("about-shown");
                         break;
                     case 8:

@@ -12,106 +12,136 @@
     BackgroundColor="{AppThemeBinding Light={StaticResource PageBackgroundLight}, Dark={StaticResource PageBackgroundDark}}">
 
     <ScrollView>
-        <VerticalStackLayout Padding="24,22,24,32" Spacing="18">
+        <VerticalStackLayout Padding="24,18,24,28" Spacing="0">
 
             <Image
-                WidthRequest="92"
-                HeightRequest="92"
+                Margin="0,0,0,14"
+                WidthRequest="84"
+                HeightRequest="84"
                 HorizontalOptions="Center"
                 Source="logo.png" />
 
-            <VerticalStackLayout Spacing="4">
+            <VerticalStackLayout Spacing="2">
                 <Label
                     FontAttributes="Bold"
-                    FontSize="26"
+                    FontSize="24"
                     HorizontalTextAlignment="Center"
                     Text="{Binding AppName}"
                     TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                 <Label
-                    FontSize="14"
+                    FontSize="13"
                     HorizontalTextAlignment="Center"
                     Text="{Binding Tagline}"
                     TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                <Label
-                    FontSize="12"
-                    HorizontalTextAlignment="Center"
-                    Text="{Binding VersionText}"
-                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                <Label
-                    FontSize="12"
-                    HorizontalTextAlignment="Center"
-                    Text="{Binding BuildDateText}"
-                    TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-            </VerticalStackLayout>
 
-            <!--  开发者署名  -->
-            <Border
-                Padding="20"
-                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
-                Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
-                StrokeShape="RoundRectangle 20"
-                StrokeThickness="1">
-                <VerticalStackLayout Spacing="6">
+                <Grid
+                    Margin="0,12,0,0"
+                    ColumnDefinitions="Auto,Auto"
+                    ColumnSpacing="10"
+                    HorizontalOptions="Center"
+                    RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                    RowSpacing="4">
                     <Label
+                        FontSize="13"
+                        Text="{loc:Tr 版本号}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Label
+                        Grid.Column="1"
                         FontAttributes="Bold"
-                        FontSize="16"
+                        FontSize="13"
+                        Text="{Binding Version}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    <Label
+                        Grid.Row="1"
+                        FontSize="13"
+                        Text="{loc:Tr 构建日期}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Label
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        FontAttributes="Bold"
+                        FontSize="13"
+                        Text="{Binding BuildDate}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                    <Label
+                        Grid.Row="2"
+                        Grid.ColumnSpan="2"
+                        Margin="0,4,0,0"
+                        FontSize="13"
                         HorizontalTextAlignment="Center"
                         Text="{Binding Developer}"
-                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                     <Label
+                        Grid.Row="3"
+                        Grid.ColumnSpan="2"
+                        Margin="0,2,0,0"
                         FontSize="13"
                         HorizontalTextAlignment="Center"
                         Text="{Binding Copyright}"
                         TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                </VerticalStackLayout>
-            </Border>
+                    <Label
+                        Grid.Row="4"
+                        Grid.ColumnSpan="2"
+                        Margin="0,6,0,0"
+                        FontSize="12"
+                        HorizontalTextAlignment="Center"
+                        Text="{Binding MadeWith}"
+                        TextColor="{AppThemeBinding Light={StaticResource Gray400}, Dark={StaticResource Gray500}}" />
+                </Grid>
+            </VerticalStackLayout>
 
+            <!--  动态信息卡片：内容来自 数据目录/about.json 或远程配置（与桌面端一致）  -->
             <Border
-                Padding="18"
-                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
-                Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
-                StrokeShape="RoundRectangle 18"
-                StrokeThickness="1">
-                <VerticalStackLayout Spacing="6">
-                    <Label
-                        FontAttributes="Bold"
-                        FontSize="15"
-                        Text="{loc:Tr 关于 FileShare}"
-                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                    <Label
-                        FontSize="13"
-                        LineHeight="1.5"
-                        Text="{Binding Description}"
-                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                </VerticalStackLayout>
-            </Border>
-
-            <Border
-                Padding="18"
-                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
-                Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
-                StrokeShape="RoundRectangle 18"
-                StrokeThickness="1">
-                <VerticalStackLayout Spacing="6">
-                    <Label
-                        FontAttributes="Bold"
-                        FontSize="15"
-                        Text="{loc:Tr 安全与隐私}"
-                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                    <Label
-                        FontSize="13"
-                        LineHeight="1.5"
-                        Text="{loc:Tr 默认启用 TLS 加密传输，并采用首次信任（TOFU）校验对方证书指纹；所有文件仅在局域网内的两台设备之间直连传输，不经过任何服务器。}"
-                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                </VerticalStackLayout>
-            </Border>
-
-            <Label
                 Margin="0,8,0,0"
-                FontSize="12"
-                HorizontalTextAlignment="Center"
-                Text="Made with .NET MAUI"
-                TextColor="{AppThemeBinding Light={StaticResource Gray400}, Dark={StaticResource Gray500}}" />
+                Padding="14,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
+                Stroke="{AppThemeBinding Light={StaticResource CardBorderLight}, Dark={StaticResource CardBorderDark}}"
+                StrokeShape="RoundRectangle 16"
+                StrokeThickness="1">
+                <VerticalStackLayout Spacing="4">
+                    <Label
+                        FontAttributes="Bold"
+                        FontSize="16"
+                        HorizontalTextAlignment="Center"
+                        IsVisible="{Binding HasHeadline}"
+                        Text="{Binding Headline}"
+                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                    <Label
+                        FontSize="13"
+                        HorizontalTextAlignment="Center"
+                        IsVisible="{Binding HasSubtitle}"
+                        Text="{Binding Subtitle}"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <Border
+                        Margin="0,6,0,0"
+                        Padding="2"
+                        WidthRequest="150"
+                        HeightRequest="150"
+                        BackgroundColor="White"
+                        HorizontalOptions="Center"
+                        IsVisible="{Binding HasQrImage}"
+                        Stroke="Transparent"
+                        StrokeShape="RoundRectangle 8"
+                        StrokeThickness="0">
+                        <Image
+                            Aspect="AspectFit"
+                            Source="{Binding QrImage}" />
+                    </Border>
+
+                    <Button
+                        Margin="0,6,0,0"
+                        Padding="0"
+                        BackgroundColor="Transparent"
+                        Command="{Binding OpenLinkCommand}"
+                        FontSize="13"
+                        HorizontalOptions="Center"
+                        IsVisible="{Binding HasLink}"
+                        Text="{Binding LinkText}"
+                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                </VerticalStackLayout>
+            </Border>
+
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

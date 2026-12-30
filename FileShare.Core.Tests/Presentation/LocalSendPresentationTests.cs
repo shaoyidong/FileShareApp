@@ -2,6 +2,7 @@ using FileShare.LocalSend;
 using FileShare.Presentation;
 using Moq;
 using Xunit;
+using FileShare.Presentation.LocalSend;
 
 namespace FileShare.Core.Tests.Presentation;
 

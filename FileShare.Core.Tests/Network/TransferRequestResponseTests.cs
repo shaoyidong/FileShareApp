@@ -1,4 +1,5 @@
 using FileShare.Core.Network;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 

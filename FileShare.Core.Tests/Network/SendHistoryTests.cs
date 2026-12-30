@@ -2,6 +2,7 @@ using FileShare.Core.Models;
 using FileShare.Core.Models.Entities;
 using FileShare.Core.Services;
 using Moq;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 
@@ -105,20 +106,17 @@ public class SendHistoryTests
             CreateDirectoryService(tempDir).Object,
             database.Object);
 
-        // 假对端：接受连接但不回任何响应，把发送端挂在「等待确认」阶段。
-        // 队列取消令牌尚未传入底层发送（遗留问题），此场景依赖发送端自身的请求超时，
-        // 因此这里改用直连死端口验证「取消发生在等待阶段前」之外更常见的失败路径——
-        // 该测试覆盖失败记录语义；取消语义由 OCE 修复 + 连接前取消场景保证。
+        // 取消令牌在等待对端确认阶段触发取消，应返回失败而不是挂到超时。
         var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
         var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
 
         try
         {
-            using var queue = new TransferQueueControl();
-            var sendTask = manager.SendSingleAsync(sourcePath, DeadTarget(port), null, queue, TestContext.Current.CancellationToken);
+            using var cts = new CancellationTokenSource();
+            var sendTask = manager.SendSingleAsync(sourcePath, DeadTarget(port), null, cts.Token);
             await Task.Delay(300, TestContext.Current.CancellationToken); // 等连接建立、请求发出
-            queue.Cancel();        // 传输中取消
+            cts.Cancel();         // 传输中取消
 
             var ok = await sendTask.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             Assert.False(ok);

@@ -36,7 +36,7 @@ public interface ILocalSendInteropHost : IDisposable
     /// </summary>
     event Action<string>? PeerLost;
 
-    /// <summary>已发现的 LocalSend 设备。</summary>
+    /// <summary>已发现的 LocalSend 设备（读取时会先清理已过期对端）。</summary>
     IReadOnlyCollection<LocalSendPeer> Peers { get; }
 
     /// <summary>

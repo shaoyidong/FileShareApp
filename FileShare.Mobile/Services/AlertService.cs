@@ -1,22 +1,38 @@
 using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core;
+using FileShare.Mobile.Localization;
+using FileShare.Presentation.Services;
 using Font = Microsoft.Maui.Font;
 
 namespace FileShare.Mobile.Services
 {
     public class AlertService : IAlertService
     {
-        public async Task DisplayAlertAsync(string title, string message, string accept)
+        private static Page GetMainPage() =>
+            (Application.Current?.Windows?[0]?.Page) ?? throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
+
+        public async Task ShowMessageAsync(
+            string title,
+            string message,
+            MessageBoxIcon icon = MessageBoxIcon.Information,
+            string? acceptText = null)
         {
-            // Get the current MainPage (ensure it’s not null)
-            var mainPage = (Application.Current?.Windows?[0]?.Page) ?? throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
-            await mainPage.DisplayAlertAsync(title, message, accept);
+            // MAUI DisplayAlert 没有图标参数，图标样式由系统原生弹窗决定
+            await GetMainPage().DisplayAlertAsync(title, message, acceptText ?? L.Get("确定"));
         }
 
-        public async Task<bool> DisplayAlertAsync(string title, string message, string accept, string cancel)
+        public async Task<bool> ShowConfirmationAsync(
+            string title,
+            string message,
+            MessageBoxIcon icon = MessageBoxIcon.Question,
+            string? acceptText = null,
+            string? cancelText = null)
         {
-            var mainPage = (Application.Current?.Windows?[0]?.Page) ?? throw new InvalidOperationException("MainPage is not set. Ensure the app has a MainPage.");
-            return await mainPage.DisplayAlertAsync(title, message, accept, cancel);
+            return await GetMainPage().DisplayAlertAsync(
+                title,
+                message,
+                acceptText ?? L.Get("确定"),
+                cancelText ?? L.Get("取消"));
         }
 
         public async Task<string?> DisplayPromptAsync(string title, string message, string accept = "OK", string cancel = "取消", string? placeholder = null, int maxLength = -1, Keyboard? keyboard = null)

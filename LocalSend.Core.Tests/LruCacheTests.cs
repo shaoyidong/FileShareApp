@@ -1,4 +1,5 @@
 using LocalSend.Core.Util;
+using Xunit;
 
 namespace LocalSend.Core.Tests;
 
@@ -24,7 +25,9 @@ public class LruCacheTests
         Assert.Equal(0, cache.Get("a"));
         Assert.Equal(2, cache.Get("b"));
         Assert.Equal(3, cache.Get("c"));
+#pragma warning disable CA1861 // 不要将常量数组作为参数
         Assert.Equal(new[] { "c", "b" }, cache.Select(kv => kv.Key));
+#pragma warning restore CA1861 // 不要将常量数组作为参数
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using ITrayService = FileShare.Desktop.Services.ITrayService;
 using Avalonia.Controls.ApplicationLifetimes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,27 +22,29 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Shyd.Prism.Dialogs;
 using Shyd.Prism.Localization;
-using Shyd.Prism.Notifications;
 using Shyd.Prism.Regions;
 using Shyd.Prism.Mvvm;
+using FileShare.Presentation.Services;
+using FileShare.Presentation.Abstractions;
+using FileShare.Presentation.Helpers;
 
 namespace FileShare.Desktop.ViewModels
 {
     /// <summary>
     /// 主界面视图模型（外壳/协调者）：负责导航、状态栏、本机信息与服务生命周期；
-    /// 设备发现、发送队列与传输列表分别委托给
-    /// <see cref="DeviceListViewModel"/>、<see cref="SendQueueViewModel"/>、<see cref="TransferListViewModel"/>。
+    /// 设备发现、发送入口与传输列表分别委托给
+    /// <see cref="DeviceListViewModel"/>、<see cref="SendViewModel"/>、<see cref="TransferListViewModel"/>。
     /// </summary>
     public partial class MainViewModel : ViewModelBase, INavigationAware, IShellContext
     {
         private readonly IFileShareServiceManager _serviceManager;
-        private readonly IPlatformDialogService _dialogService;
+        private readonly IMessageBoxService _messageBoxService;
         private readonly IRegionManager _regionManager;
         private readonly IAppSettingsService _settingsService;
         private readonly IThemeService _themeService;
         private readonly IToastService? _toastService;
         private readonly ITrayService? _trayService;
-        private readonly SynchronizationContext _uiContext;
+        private readonly UiThreadDispatcher _uiDispatcher;
         private readonly IClassicDesktopStyleApplicationLifetime? _appLifetime;
         private readonly ILogger<MainViewModel> _logger;
 
@@ -65,8 +68,8 @@ namespace FileShare.Desktop.ViewModels
         /// <summary>设备列表（设备发现 / 手动直连 / 网段扫描 / 收藏）。</summary>
         public DeviceListViewModel DeviceList { get; }
 
-        /// <summary>发送队列（文件 / 文件夹 / 文本 / 剪贴板）。</summary>
-        public SendQueueViewModel Sender { get; }
+        /// <summary>发送入口（文件 / 文件夹 / 文本 / 剪贴板）。</summary>
+        public SendViewModel Sender { get; }
 
         /// <summary>传输列表（接收 / 重试 / 移除 / 外部协议同步）。</summary>
         public TransferListViewModel TransferList { get; }
@@ -81,12 +84,13 @@ namespace FileShare.Desktop.ViewModels
 
         public MainViewModel(
             IFileShareServiceManager serviceManager,
-            IPlatformDialogService dialogService,
+            IPickerService pickerService,
+            IMessageBoxService messageBoxService,
             IDialogService dialogs,
             IRegionManager regionManager,
             IMessenger messenger,
             IClassicDesktopStyleApplicationLifetime? appLifetime,
-            SynchronizationContext uiContext,
+            UiThreadDispatcher uiDispatcher,
             ILoggerFactory? loggerFactory = null,
             IAppSettingsService? settingsService = null,
             IThemeService? themeService = null,
@@ -96,10 +100,10 @@ namespace FileShare.Desktop.ViewModels
             IClipboardService? clipboardService = null)
         {
             _serviceManager = serviceManager ?? throw new ArgumentNullException(nameof(serviceManager));
-            _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
+            _messageBoxService = messageBoxService ?? throw new ArgumentNullException(nameof(messageBoxService));
             _regionManager = regionManager ?? throw new ArgumentNullException(nameof(regionManager));
-            _uiContext = uiContext ?? SynchronizationContext.Current ?? new SynchronizationContext();
             _logger = loggerFactory?.CreateLogger<MainViewModel>() ?? NullLogger<MainViewModel>.Instance;
+            _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
 
             // 子视图模型各自持有 ILogger<T>，日志分类能直接指向出问题的类型
             var subLoggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
@@ -124,14 +128,15 @@ namespace FileShare.Desktop.ViewModels
                 _settingsService,
                 localSendHost,
                 this,
+                _uiDispatcher,
                 localDeviceId,
                 subLoggerFactory.CreateLogger<DeviceListViewModel>());
-            Sender = new SendQueueViewModel(
-                _serviceManager, dialogService, dialogs, clipboard, appLifetime, localSendHost, DeviceList, this,
-                subLoggerFactory.CreateLogger<SendQueueViewModel>());
+            Sender = new SendViewModel(
+                _serviceManager, pickerService, dialogs, clipboard, appLifetime, localSendHost, DeviceList, this,
+                _uiDispatcher, _settingsService, subLoggerFactory.CreateLogger<SendViewModel>());
             TransferList = new TransferListViewModel(
-                _serviceManager, dialogService, dialogs, clipboard, _settingsService, toastService,
-                appLifetime, localSendHost, DeviceList, this, messenger, localDeviceId,
+                _serviceManager, pickerService, messageBoxService, dialogs, clipboard, _settingsService, toastService,
+                appLifetime, localSendHost, DeviceList, this, _uiDispatcher, messenger, localDeviceId,
                 subLoggerFactory.CreateLogger<TransferListViewModel>());
 
             _settingsService.Changed += OnSettingsChanged;
@@ -178,7 +183,13 @@ namespace FileShare.Desktop.ViewModels
             {
                 await _serviceManager.StartServicesAsync();
                 IsServiceRunning = true;
-                StatusMessage = Loc.Get("准备就绪");
+                // 启动期间设备发现可能已经把状态栏更新为「发现设备: xxx」，不能无条件覆盖回「准备就绪」。
+                if (string.IsNullOrWhiteSpace(StatusMessage)
+                    || string.Equals(StatusMessage, Loc.Get("准备就绪"), StringComparison.Ordinal))
+                {
+                    StatusMessage = Loc.Get("准备就绪");
+                }
+
                 _logger.LogInformation("服务启动成功");
             }
             catch (Exception ex)
@@ -211,7 +222,7 @@ namespace FileShare.Desktop.ViewModels
         /// </summary>
         private void OnLanguageChanged()
         {
-            RunOnUiThread(() =>
+            _uiDispatcher.Run(() =>
             {
                 DeviceList.RefreshLocalization();
                 TransferList.RefreshLocalization();
@@ -244,7 +255,7 @@ namespace FileShare.Desktop.ViewModels
         /// </summary>
         private void OnSettingsChanged(object? sender, EventArgs e)
         {
-            RunOnUiThread(DeviceList.RefreshFavoriteStates);
+            _uiDispatcher.Run(DeviceList.RefreshFavoriteStates);
         }
 
         /// <summary>把主窗口唤到前台（通知卡片点击、托盘恢复共用）。</summary>
@@ -270,7 +281,7 @@ namespace FileShare.Desktop.ViewModels
         /// </summary>
         private void OnFirstUseTrusted(string peerId, string fingerprint)
         {
-            RunOnUiThread(() =>
+            _uiDispatcher.Run(() =>
             {
                 StatusMessage = Loc.F("已记录新设备的证书指纹（{0}），再次连接会校验一致性", ShortenFingerprint(fingerprint));
             });
@@ -285,15 +296,16 @@ namespace FileShare.Desktop.ViewModels
         {
             _logger.LogWarning("证书指纹不一致（疑似中间人）: {Peer} 已知={Known} 本次={Presented}", peerId, knownFingerprint, presentedFingerprint);
 
-            RunOnUiThread(() =>
+            _uiDispatcher.Run(() =>
             {
                 StatusMessage = Loc.Get("安全警告：设备证书指纹与记录不一致，连接已拒绝");
-                _ = _dialogService.ShowInfomationDialogAsync(
+                _ = _messageBoxService.ShowMessageAsync(
                     Loc.Get("安全警告"),
                     Loc.F("设备 {0} 的证书指纹与之前记录的不一致，可能存在中间人攻击，连接已被拒绝。\n\n", peerId) +
                     Loc.F("已记录：{0}\n", ShortenFingerprint(knownFingerprint)) +
                     Loc.F("本次：  {0}\n\n", ShortenFingerprint(presentedFingerprint)) +
-                    Loc.Get("如果确认对方重装过系统/重新生成了证书，可在「设置 → 信任设备」中清除该设备的记录后重试。"));
+                    Loc.Get("如果确认对方重装过系统/重新生成了证书，可在「设置 → 信任设备」中清除该设备的记录后重试。"),
+                    MessageBoxIcon.Warning);
             });
         }
 
@@ -319,51 +331,6 @@ namespace FileShare.Desktop.ViewModels
         /// </summary>
         internal static bool ShouldShowCompletionToast(bool isMessage, bool mainWindowInactive) =>
             !isMessage && mainWindowInactive;
-
-        /// <summary>
-        /// 把操作投递到 UI 线程执行（异步，不阻塞调用线程）。
-        /// <para>
-        /// 用 Post 而不是 Send：Send 会让后台线程阻塞等待，且让 UI 线程「带外」插队执行，
-        /// 事件频繁时（扫描 / 传输进度 / 设备上下线）会打断输入与渲染，表现为拖动窗口卡顿。
-        /// 回调里的异常在 UI 线程上发生，需要单独捕获，外层 try/catch 覆盖不到。
-        /// </para>
-        /// </summary>
-        public void RunOnUiThread(Action action)
-        {
-            if (SynchronizationContext.Current == _uiContext)
-            {
-                try
-                {
-                    action();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "在 UI 线程执行操作失败");
-                }
-
-                return;
-            }
-
-            _uiContext.Post(_ =>
-            {
-                try
-                {
-                    action();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "在 UI 线程执行操作失败");
-                }
-            }, null);
-        }
-
-        /// <summary>
-        /// 把异步操作投递到 UI 线程执行；异常在这里被观察并记录，避免 async void 式的未观察异常。
-        /// </summary>
-        public void RunOnUiThread(Func<Task> action) =>
-            RunOnUiThread(() => SafeFireAndForget.Run(
-                action,
-                ex => _logger.LogWarning(ex, "在 UI 线程执行异步操作失败")));
 
         public void Dispose()
         {

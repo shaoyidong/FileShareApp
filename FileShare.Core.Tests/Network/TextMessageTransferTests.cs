@@ -4,6 +4,7 @@ using FileShare.Core.Network;
 using FileShare.Core.Services;
 using Microsoft.Data.Sqlite;
 using Moq;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 
@@ -110,7 +111,7 @@ public class TextMessageTransferTests
             var read = 0;
             while (read < 4)
             {
-                var n = await stream.ReadAsync(header, read, 4 - read);
+                var n = await stream.ReadAsync(header.AsMemory(read, 4 - read));
                 if (n == 0) break;
                 read += n;
             }
@@ -121,7 +122,7 @@ public class TextMessageTransferTests
             read = 0;
             while (read < length)
             {
-                var n = await stream.ReadAsync(body, read, length - read);
+                var n = await stream.ReadAsync(body.AsMemory(read, length - read));
                 if (n == 0) break;
                 read += n;
             }
@@ -216,11 +217,30 @@ public class TextMessageTransferTests
 
             var service = new DatabaseService(dbPath);
 
+            // 旧库迁移后应彻底删除 SenderId / SenderDeviceName 两个遗留列
+            await using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                await connection.OpenAsync(TestContext.Current.CancellationToken);
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA table_info(ReceiveHistory);";
+                var columns = new List<string>();
+                await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+                while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+                {
+                    columns.Add(reader.GetString(1));
+                }
+
+                Assert.DoesNotContain("SenderId", columns, StringComparer.OrdinalIgnoreCase);
+                Assert.DoesNotContain("SenderDeviceName", columns, StringComparer.OrdinalIgnoreCase);
+                Assert.Contains("PeerId", columns, StringComparer.OrdinalIgnoreCase);
+                Assert.Contains("PeerName", columns, StringComparer.OrdinalIgnoreCase);
+            }
+
             // 写入一条消息历史（FilePath 为空）
             var ok = await service.AddSingleReceiveHistoryAsync(new ReceiveHistoryEntity
             {
-                SenderId = "peer",
-                SenderDeviceName = "手机",
+                PeerId = "peer",
+                PeerName = "手机",
                 FileName = "你好，这是消息",
                 FileSize = 21,
                 SavePath = string.Empty,
@@ -241,6 +261,7 @@ public class TextMessageTransferTests
             // 老记录迁移后 Message 为 null
             var legacy = Assert.Single(all, x => x.FileName == "old.txt");
             Assert.Null(legacy.Message);
+            Assert.Equal("old-peer", legacy.PeerId);
         }
         finally
         {

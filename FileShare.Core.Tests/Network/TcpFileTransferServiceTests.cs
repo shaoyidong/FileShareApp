@@ -3,6 +3,7 @@ using FileShare.Core.Network;
 using FileShare.Core.Services;
 using Moq;
 using System.Net.Sockets;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 

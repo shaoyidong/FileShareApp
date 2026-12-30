@@ -5,24 +5,6 @@ namespace FileShare.Mobile.Services;
 /// </summary>
 public class DefaultPermissionService : IPermissionService
 {
-    public Task<bool> RequestStoragePermissionAsync()
-    {
-        // 默认实现：返回true，假设有权限
-        return Task.FromResult(true);
-    }
-    
-    public Task<bool> CheckStoragePermissionAsync()
-    {
-        // 默认实现：返回true，假设有权限
-        return Task.FromResult(true);
-    }
-
-    public bool SupportsAllFilesAccess => false;
-
-    public bool IsAllFilesAccessGranted => false;
-
-    public Task<bool> RequestAllFilesAccessAsync() => Task.FromResult(false);
-    
     public Task<bool> RequestQueryAllPackagesPermissionAsync()
     {
         // 默认实现：返回true，假设有权限

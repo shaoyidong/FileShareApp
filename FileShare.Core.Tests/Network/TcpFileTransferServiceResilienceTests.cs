@@ -43,6 +43,7 @@ public class TcpFileTransferServiceResilienceTests : IDisposable
         {
             // 清理失败不影响测试结果
         }
+        GC.SuppressFinalize(this);
     }
 
     [Theory]

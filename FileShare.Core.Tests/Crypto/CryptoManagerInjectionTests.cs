@@ -3,6 +3,7 @@ using FileShare.Core.Models;
 using FileShare.Core.Network;
 using FileShare.Core.Services;
 using Moq;
+using Xunit;
 
 namespace FileShare.Core.Tests.Crypto;
 
@@ -26,7 +27,6 @@ public class CryptoManagerInjectionTests
                 tlsEnabled: true,
                 loggerFactory: null,
                 conflictPolicy: FileNameConflictPolicy.Rename,
-                rateLimitKBps: 0,
                 cryptoManager: manager);
 
             Assert.True(service.TlsEnabled);

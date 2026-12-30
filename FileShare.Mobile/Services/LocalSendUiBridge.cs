@@ -1,9 +1,12 @@
+using FileShare.Presentation.Services;
 using CommunityToolkit.Mvvm.Messaging;
 using FileShare.Core.Services;
 using FileShare.LocalSend;
 using FileShare.Mobile.Localization;
 using FileShare.Mobile.Messages;
+using FileShare.Presentation.Helpers;
 using Microsoft.Extensions.Logging;
+using System.Threading;
 
 namespace FileShare.Mobile.Services;
 
@@ -18,34 +21,38 @@ public sealed class LocalSendUiBridge : ILocalSendUiBridge
     private readonly IAlertService _alertService;
     private readonly IAppSettingsService _settingsService;
     private readonly ILogger<LocalSendUiBridge> _logger;
+    private readonly UiThreadDispatcher _uiDispatcher;
 
     public LocalSendUiBridge(
         IAlertService alertService,
         IAppSettingsService settingsService,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        UiThreadDispatcher uiDispatcher)
     {
         _alertService = alertService;
         _settingsService = settingsService;
         _logger = loggerFactory.CreateLogger<LocalSendUiBridge>();
+        _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
     }
 
     public void ShowToast(string title, string message, Action? onClick = null)
     {
-        MainThread.BeginInvokeOnMainThread(() => _ = _alertService.DisplayToastAsync(
+        _uiDispatcher.Run(() => _ = _alertService.DisplayToastAsync(
             string.IsNullOrEmpty(title) ? message : $"{title}: {message}"));
     }
 
     public void ShowTextMessage(string senderName, string message)
     {
-        MainThread.BeginInvokeOnMainThread(async () =>
+        _uiDispatcher.Run(async () =>
         {
             try
             {
-                var copy = await _alertService.DisplayAlertAsync(
+                var copy = await _alertService.ShowConfirmationAsync(
                     L.Get("收到文本消息"),
                     string.IsNullOrWhiteSpace(senderName)
                         ? message
                         : L.F("来自 {0}\n\n{1}", senderName, message),
+                    MessageBoxIcon.Information,
                     L.Get("复制"),
                     L.Get("关闭"));
 
@@ -77,17 +84,18 @@ public sealed class LocalSendUiBridge : ILocalSendUiBridge
         var tcs = new TaskCompletionSource<ExternalReceiveDecision>(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
-        MainThread.BeginInvokeOnMainThread(async () =>
+        _uiDispatcher.Run(async () =>
         {
             try
             {
                 var saveHint = string.IsNullOrWhiteSpace(request.SaveDirectory)
                     ? L.Get("将按文件类型自动归类保存")
                     : L.F("将保存到：{0}", request.SaveDirectory);
-                var accept = await _alertService.DisplayAlertAsync(
+                var accept = await _alertService.ShowConfirmationAsync(
                     L.Get("接收文件"),
                     L.F("来自 {0} 的文件\n\n{1}\n{2}\n{3}",
-                        request.SenderName, request.FileName, FormatSize(request.FileSize), saveHint),
+                        request.SenderName, request.FileName, FileSizeFormatter.Format(request.FileSize, spaceBeforeUnit: true), saveHint),
+                    MessageBoxIcon.Question,
                     L.Get("接收"),
                     L.Get("拒绝"));
 
@@ -115,19 +123,5 @@ public sealed class LocalSendUiBridge : ILocalSendUiBridge
     public void ReportTransfer(ExternalTransferUpdate update)
     {
         WeakReferenceMessenger.Default.Send(new LocalSendTransferMessage(update));
-    }
-
-    private static string FormatSize(long bytes)
-    {
-        string[] units = { "B", "KB", "MB", "GB", "TB" };
-        double value = bytes;
-        var index = 0;
-        while (value >= 1024 && index < units.Length - 1)
-        {
-            value /= 1024;
-            index++;
-        }
-
-        return $"{value:0.#} {units[index]}";
     }
 }

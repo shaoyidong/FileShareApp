@@ -4,6 +4,7 @@ using LocalSend.Core.Http.Client;
 using LocalSend.Core.Http.DtoV2;
 using LocalSend.Core.Json;
 using LocalSend.Core.Model;
+using Xunit;
 
 namespace LocalSend.Core.Tests;
 
@@ -86,9 +87,11 @@ public class ProtocolContractTests
 
         using var doc = JsonDocument.Parse(json);
         var names = doc.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToArray();
+#pragma warning disable CA1861 // 不要将常量数组作为参数
         Assert.Equal(
             new[] { "alias", "deviceModel", "deviceType", "download", "fingerprint", "port", "protocol", "version" },
             names);
+#pragma warning restore CA1861 // 不要将常量数组作为参数
     }
 
     [Fact]
@@ -107,9 +110,11 @@ public class ProtocolContractTests
 
         using var doc = JsonDocument.Parse(json);
         var names = doc.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToArray();
+#pragma warning disable CA1861 // 不要将常量数组作为参数
         Assert.Equal(
             new[] { "fileName", "fileType", "id", "metadata", "preview", "sha256", "size" },
             names);
+#pragma warning restore CA1861 // 不要将常量数组作为参数
     }
 
     [Fact]

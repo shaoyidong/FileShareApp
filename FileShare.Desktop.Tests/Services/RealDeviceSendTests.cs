@@ -1,6 +1,7 @@
 using FileShare.Desktop.Services;
 using FileShare.LocalSend;
 using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Services;
 

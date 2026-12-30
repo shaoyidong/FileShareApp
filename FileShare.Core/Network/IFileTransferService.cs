@@ -40,12 +40,14 @@ public interface IFileTransferService : IDisposable
     void Stop();
 
     /// <summary>发送单个文件到目标设备。</summary>
+    /// <param name="senderDeviceName">发送方设备名（随请求带给对端，供对端在未发现设备时仍能显示「来自 xxx」）。</param>
     Task<bool> SendFileAsync(
         string filePath,
         DeviceInfo targetDevice,
         string senderId,
         string? relativePath = null,
         string? fileNameOverride = null,
+        string? senderDeviceName = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>发送一条原生文本消息。</summary>

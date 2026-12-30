@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Services;
 
@@ -59,7 +60,7 @@ public class TlsCertificateLoaderTests
                 EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13
             });
 
-            await ssl.WriteAsync(new byte[] { 42 });
+            await ssl.WriteAsync("*"u8.ToArray());
             await ssl.FlushAsync();
         }, TestContext.Current.CancellationToken);
 

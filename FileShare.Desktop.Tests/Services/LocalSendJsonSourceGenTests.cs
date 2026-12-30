@@ -1,6 +1,7 @@
 using LocalSend.Core.Http.Dto;
 using LocalSend.Core.Http.DtoV2;
 using LocalSend.Core.Json;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Services;
 

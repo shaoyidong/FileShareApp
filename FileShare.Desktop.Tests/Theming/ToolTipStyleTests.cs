@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Theming;
 
@@ -9,14 +10,14 @@ namespace FileShare.Desktop.Tests.Theming;
 /// "Duplicate setter encountered for property 'Foreground' in 'ToolTip'"，
 /// 表现为「所有 tip 都显示不出来」，且异常以 UnobservedTaskException 刷屏。
 /// </summary>
-public class ToolTipStyleTests
+public partial class ToolTipStyleTests
 {
-    private static readonly string[] ThemeFiles = ["Win7.axaml", "WinXP.axaml", "WinXPOlive.axaml"];
+    private static readonly string[] ThemeFiles = ["Win7Skin.axaml", "WinXPSkin.axaml", "WinXPOliveSkin.axaml"];
 
     [Theory]
-    [InlineData("Win7.axaml")]
-    [InlineData("WinXP.axaml")]
-    [InlineData("WinXPOlive.axaml")]
+    [InlineData("Win7Skin.axaml")]
+    [InlineData("WinXPSkin.axaml")]
+    [InlineData("WinXPOliveSkin.axaml")]
     public void Theme_HasNoDuplicateForegroundSetter(string fileName)
     {
         var path = ResolveThemePath(fileName);
@@ -24,9 +25,9 @@ public class ToolTipStyleTests
 
         var xaml = File.ReadAllText(path);
 
-        foreach (Match style in Regex.Matches(xaml, @"<Style\b[^>]*>[\s\S]*?</Style>"))
+        foreach (Match style in RegexStyle().Matches(xaml))
         {
-            var setters = Regex.Matches(style.Value, @"<Setter\s+Property=""([^""]+)""")
+            var setters = RegexSetter().Matches(style.Value)
                 .Select(m => m.Groups[1].Value)
                 .Where(p => p.EndsWith("Foreground", StringComparison.Ordinal))
                 .ToList();
@@ -67,4 +68,9 @@ public class ToolTipStyleTests
 
         return Path.Combine("FileShare.Desktop", "Themes", fileName);
     }
+
+    [GeneratedRegex(@"<Style\b[^>]*>[\s\S]*?</Style>")]
+    private static partial Regex RegexStyle();
+    [GeneratedRegex(@"<Setter\s+Property=""([^""]+)""")]
+    private static partial Regex RegexSetter();
 }

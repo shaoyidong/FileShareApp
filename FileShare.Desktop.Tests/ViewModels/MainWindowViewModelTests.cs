@@ -12,6 +12,9 @@ using CommunityToolkit.Mvvm.Messaging;
 using Shyd.Prism.Dialogs;
 using Shyd.Prism.Regions;
 using Avalonia.Platform.Storage;
+using FileShare.Presentation.Services;
+using FileShare.Presentation.Helpers;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Desktop.Tests.ViewModels
 {
@@ -19,25 +22,27 @@ namespace FileShare.Desktop.Tests.ViewModels
     {
         private readonly Mock<IFileShareServiceManager> _mockServiceManager;
         private readonly Mock<IClassicDesktopStyleApplicationLifetime> _mockAppLifetime;
-        private readonly Mock<IPlatformDialogService> _mockDialogService;
+        private readonly Mock<IPickerService> _mockPickerService;
+        private readonly Mock<IMessageBoxService> _mockMessageBoxService;
         private readonly Mock<IDialogService> _mockDialogs;
         private readonly Mock<IRegionManager> _mockRegionManager;
         private readonly IMessenger _messenger;
         private readonly Mock<IAppSettingsService> _mockSettingsService;
         private readonly Mock<IThemeService> _mockThemeService;
         private readonly MainViewModel _viewModel;
-        private readonly SynchronizationContext _testSynchronizationContext;
+        private readonly UiThreadDispatcher _testUiDispatcher;
 
         public MainWindowViewModelTests()
         {
-            // 设置测试同步上下文
+            // 设置测试 UI 线程调度器
             // 用同步执行的替身上下文，保证 Post 回调在断言前完成
-            _testSynchronizationContext = new ImmediateSynchronizationContext();
+            _testUiDispatcher = new UiThreadDispatcher(new ImmediateSynchronizationContext());
 
             // 创建模拟对象
             _mockServiceManager = new Mock<IFileShareServiceManager>();
             _mockAppLifetime = new Mock<IClassicDesktopStyleApplicationLifetime>();
-            _mockDialogService = new Mock<IPlatformDialogService>();
+            _mockPickerService = new Mock<IPickerService>();
+            _mockMessageBoxService = new Mock<IMessageBoxService>();
             _mockDialogs = new Mock<IDialogService>();
             _mockRegionManager = new Mock<IRegionManager>();
             // 每个测试用独立实例，避免全局单例 WeakReferenceMessenger.Default 在测试间串扰
@@ -60,12 +65,13 @@ namespace FileShare.Desktop.Tests.ViewModels
             // 创建ViewModel实例
             _viewModel = new MainViewModel(
                 _mockServiceManager.Object,
-                _mockDialogService.Object,
+                _mockPickerService.Object,
+                _mockMessageBoxService.Object,
                 _mockDialogs.Object,
                 _mockRegionManager.Object,
                 _messenger,
                 _mockAppLifetime.Object,
-                _testSynchronizationContext,
+                _testUiDispatcher,
                 Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
                 _mockSettingsService.Object,
                 _mockThemeService.Object);
@@ -145,10 +151,10 @@ namespace FileShare.Desktop.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, transferInfo);
 
             // Assert
-            Assert.Single(_viewModel.TransferList.TransferTasks);
+            var item = Assert.Single(_viewModel.TransferList.TransferTasks);
             Assert.Single(_viewModel.TransferList.SentTransferTasks);
             Assert.Empty(_viewModel.TransferList.ReceivedTransferTasks);
-            Assert.Equal("test-transfer-1", _viewModel.TransferList.TransferTasks[0].TransferId);
+            Assert.Equal("test-transfer-1", item.TransferId);
         }
 
         [Fact]
@@ -183,8 +189,8 @@ namespace FileShare.Desktop.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferProgressUpdated += null, updatedTransferInfo);
 
             // Assert
-            Assert.Single(_viewModel.TransferList.TransferTasks);
-            var transferTask = _viewModel.TransferList.TransferTasks[0];
+            var item = Assert.Single(_viewModel.TransferList.TransferTasks);
+            var transferTask = item;
             Assert.Equal(TransferStatus.Transferring, transferTask.Status);
             Assert.Equal(512, transferTask.TransferredSize);
             Assert.Equal(50, transferTask.ProgressPercentage);
@@ -224,8 +230,8 @@ namespace FileShare.Desktop.Tests.ViewModels
 #pragma warning restore CS8625
 
             // Assert
-            Assert.Single(_viewModel.TransferList.TransferTasks);
-            var transferTask = _viewModel.TransferList.TransferTasks[0];
+            var item = Assert.Single(_viewModel.TransferList.TransferTasks);
+            var transferTask = item;
             Assert.Equal(TransferStatus.Completed, transferTask.Status);
             Assert.Equal(1024, transferTask.TransferredSize);
             Assert.Equal(100, transferTask.ProgressPercentage);
@@ -304,14 +310,8 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
 
             // 模拟文件夹选择对话框返回一个文件夹
-            var mockFolder = new Mock<IStorageFolder>();
             var folderPath = "C:\\test\\folder";
-            var folderUri = new Uri(folderPath);
-            mockFolder.Setup(f => f.Path).Returns(folderUri);
-            mockFolder.Setup(f => f.Name).Returns("folder");
-            
-            _mockDialogService.Setup(d => d.OpenFolderPickerAsync(It.IsAny<Avalonia.Platform.Storage.FolderPickerOpenOptions>()))
-                .ReturnsAsync(new List<IStorageFolder> { mockFolder.Object });
+            _mockPickerService.Setup(d => d.OpenFolderPickerAsync(It.IsAny<string>())).ReturnsAsync(folderPath);
 
             // Act
             _viewModel.TransferList.AcceptTransferCommand.Execute(transferViewModel);
@@ -343,8 +343,12 @@ namespace FileShare.Desktop.Tests.ViewModels
             _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
             // 模拟对话框返回true（用户确认移除）
-            _mockDialogService.Setup(d => d.ShowConfirmationDialogAsync("移除确认", "正在传输中，确定要移除吗？"))
-                .ReturnsAsync(true);
+            _mockMessageBoxService.Setup(d => d.ShowConfirmationAsync(
+                "移除确认",
+                "正在传输中，确定要移除吗？",
+                MessageBoxIcon.Question,
+                null,
+                null)).ReturnsAsync(true);
 
             // Act
             _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
@@ -431,14 +435,9 @@ namespace FileShare.Desktop.Tests.ViewModels
             _viewModel.DeviceList.SelectedDevice = selectedDevice;
 
             // 模拟文件选择对话框返回一个文件
-            var mockFile = new Mock<IStorageFile>();
             var filePath = "C:\\test\\file.txt";
-            var fileUri = new Uri(filePath);
-            mockFile.Setup(f => f.Path).Returns(fileUri);
-            mockFile.Setup(f => f.Name).Returns("file.txt");
-            
-            _mockDialogService.Setup(d => d.OpenFilePickerAsync(It.IsAny<Avalonia.Platform.Storage.FilePickerOpenOptions>()))
-                .ReturnsAsync(new List<IStorageFile> { mockFile.Object });
+            _mockPickerService.Setup(d => d.OpenFilePickerAsync(It.IsAny<string>(), It.IsAny<bool>()))
+                .ReturnsAsync(new List<string> { filePath });
 
             // 模拟发送文件成功
             _mockServiceManager.Setup(m => m.SendFileAsync(filePath, selectedDevice))
@@ -532,7 +531,7 @@ namespace FileShare.Desktop.Tests.ViewModels
 
                 _mockServiceManager
                     .Setup(m => m.SendSingleAsync(
-                        path, It.IsAny<DeviceInfo>(), null, null, It.IsAny<CancellationToken>()))
+                        path, It.IsAny<DeviceInfo>(), null, It.IsAny<CancellationToken>()))
                     .Returns(() =>
                     {
                         var retried = new FileTransferInfo
@@ -602,10 +601,10 @@ namespace FileShare.Desktop.Tests.ViewModels
             };
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, sent);
 
-            Assert.Single(_viewModel.TransferList.TransferTasks);
+            var item = Assert.Single(_viewModel.TransferList.TransferTasks);
             Assert.Single(_viewModel.TransferList.SentTransferTasks);
             Assert.Empty(_viewModel.TransferList.ReceivedTransferTasks);
-            Assert.True(_viewModel.TransferList.TransferTasks[0].IsMessage);
+            Assert.True(item.IsMessage);
             Assert.Equal("hello", _viewModel.TransferList.TransferTasks[0].MessageText);
 
             var received = new FileTransferInfo
@@ -668,7 +667,7 @@ namespace FileShare.Desktop.Tests.ViewModels
 
                 _mockServiceManager
                     .Setup(m => m.SendSingleAsync(
-                        pathA, It.IsAny<DeviceInfo>(), null, null, It.IsAny<CancellationToken>()))
+                        pathA, It.IsAny<DeviceInfo>(), null, It.IsAny<CancellationToken>()))
                     .Returns(() =>
                     {
                         RaiseRetrySucceeded("new-a", "a.txt", "device-A", pathA);
@@ -676,7 +675,7 @@ namespace FileShare.Desktop.Tests.ViewModels
                     });
                 _mockServiceManager
                     .Setup(m => m.SendSingleAsync(
-                        pathB, It.IsAny<DeviceInfo>(), null, null, It.IsAny<CancellationToken>()))
+                        pathB, It.IsAny<DeviceInfo>(), null, It.IsAny<CancellationToken>()))
                     .Returns(() =>
                     {
                         RaiseRetrySucceeded("new-b", "b.txt", "device-B", pathB);

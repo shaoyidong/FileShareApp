@@ -2,6 +2,7 @@ using FileShare.LocalSend;
 using FileShare.Presentation;
 using Xunit;
 using CoreDeviceType = FileShare.Core.Models.DeviceType;
+using FileShare.Presentation.LocalSend;
 
 namespace FileShare.Core.Tests.Presentation;
 

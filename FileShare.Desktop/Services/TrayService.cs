@@ -8,6 +8,7 @@ using System;
 using System.IO;
 using Shyd.Prism.Localization;
 using FileShare.Desktop.Helpers;
+using FileShare.Presentation.Helpers;
 
 namespace FileShare.Desktop.Services;
 
@@ -43,17 +44,7 @@ public sealed class TrayService : ITrayService
     /// 因此这里用 XDG_CURRENT_DESKTOP 做保守判定：没有桌面标识就当托盘不可用，
     /// 宁可让关闭真正退出（还能重新启动），也不要把窗口藏丢。
     /// </remarks>
-    public bool IsAvailable => _trayIcon is not null && IsTrayHostLikelyPresent();
-
-    private static bool IsTrayHostLikelyPresent()
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            return true;
-        }
-
-        return !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"));
-    }
+    public bool IsAvailable => _trayIcon is not null && TrayEnvironment.IsTrayHostLikelyPresent();
 
     /// <inheritdoc />
     public bool IsExiting { get; set; }
@@ -70,7 +61,7 @@ public sealed class TrayService : ITrayService
         // Avalonia 建 TrayIcon 时会去连 D-Bus 的 org.kde.StatusNotifierWatcher，
         // 连不上就抛异常并往日志里刷一段 Error + 堆栈；而图标本来也永远不会显示。
         // 跳过创建既消除噪音，也避免"关闭到托盘"把窗口藏进一个看不见的图标里。
-        if (!IsTrayHostLikelyPresent())
+        if (!TrayEnvironment.IsTrayHostLikelyPresent())
         {
             _logger.LogInformation(
                 "未检测到桌面托盘宿主（XDG_CURRENT_DESKTOP 为空），已跳过托盘图标，关闭窗口将直接退出");
@@ -84,6 +75,7 @@ public sealed class TrayService : ITrayService
             var icon = AppIconLoader.LoadWindowIcon();
             if (icon is null)
             {
+                _logger.LogWarning("未能加载托盘图标，托盘功能不可用");
                 return;
             }
 
@@ -115,9 +107,10 @@ public sealed class TrayService : ITrayService
             _trayIcons = new TrayIcons { _trayIcon };
             TrayIcon.SetIcons(_application, _trayIcons);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // 托盘在某些 Linux 桌面环境/无面板环境下不可用，属于可接受的降级
+            _logger.LogWarning(ex, "创建托盘图标失败，托盘功能不可用");
             _trayIcon = null;
             _trayIcons = null;
         }

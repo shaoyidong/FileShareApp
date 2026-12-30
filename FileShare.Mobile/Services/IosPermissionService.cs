@@ -1,60 +1,9 @@
-using FileShare.Core.Services;
-
-using System;
-
-using Microsoft.Maui.ApplicationModel;
-
 namespace FileShare.Mobile.Services;
 
 #if IOS
-using System.Runtime.Versioning;
 
 public class IosPermissionService : IPermissionService
 {
-    public async Task<bool> RequestStoragePermissionAsync()
-    {
-        try
-        {
-            var status = await Permissions.RequestAsync<Permissions.Photos>();
-            if (status != PermissionStatus.Granted)
-            {
-                return false;
-            }
-            
-            return true;
-        }
-        catch (Exception ex) when (ex is PermissionException or FeatureNotSupportedException
-                                       or InvalidOperationException or NotSupportedException)
-        {
-            return false;
-        }
-    }
-    
-    public async Task<bool> CheckStoragePermissionAsync()
-    {
-        try
-        {
-            var status = await Permissions.CheckStatusAsync<Permissions.Photos>();
-            if (status != PermissionStatus.Granted)
-            {
-                return false;
-            }
-            
-            return true;
-        }
-        catch (Exception ex) when (ex is PermissionException or FeatureNotSupportedException
-                                       or InvalidOperationException or NotSupportedException)
-        {
-            return false;
-        }
-    }
-    
-    public bool SupportsAllFilesAccess => false;
-
-    public bool IsAllFilesAccessGranted => false;
-
-    public Task<bool> RequestAllFilesAccessAsync() => Task.FromResult(false);
-
     public Task<bool> RequestQueryAllPackagesPermissionAsync()
     {
         // iOS 没有直接对应的 QUERY_ALL_PACKAGES 权限

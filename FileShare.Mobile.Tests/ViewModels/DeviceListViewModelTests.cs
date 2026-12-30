@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -34,8 +35,10 @@ public class DeviceListViewModelTests
             _settings.Object,
             _host.Object,
             _shell,
+            _shell.UiDispatcher,
             LocalDeviceId,
-            NullLogger<DeviceListViewModel>.Instance);
+            NullLogger<DeviceListViewModel>.Instance,
+            () => new FakeUiTimer());
     }
 
     private static DeviceInfo Device(string id, string name, string ip) => new()
@@ -54,7 +57,9 @@ public class DeviceListViewModelTests
         _manager.Raise(m => m.OnDeviceDiscovered += null, Device("peer-2", "Other", "192.168.1.11"));
         _manager.Raise(m => m.OnDeviceDiscovered += null, Device(LocalDeviceId, "Me", "192.168.1.1"));
 
+#pragma warning disable CA1861 // 不要将常量数组作为参数
         Assert.Equal(new[] { "peer-1", "peer-2" }, _vm.Devices.Select(d => d.DeviceId));
+#pragma warning restore CA1861 // 不要将常量数组作为参数
         Assert.Contains("发现设备", _shell.StatusMessage);
     }
 
@@ -80,9 +85,9 @@ public class DeviceListViewModelTests
         var device = Assert.Single(_vm.Devices);
         Assert.Equal("localsend:abc", device.DeviceId);
         Assert.Equal("Phone", device.DeviceName);
-        Assert.Equal(DeviceType.Mobile, device.DeviceType);
-        Assert.True(device.SupportsTls);
-        Assert.NotNull(_vm.GetLocalSendPeer(device));
+        Assert.Equal(DeviceType.Mobile, device.Device.DeviceType);
+        Assert.True(device.Device.SupportsTls);
+        Assert.NotNull(_vm.GetLocalSendPeer(device.Device));
     }
 
     [Fact]
@@ -95,7 +100,7 @@ public class DeviceListViewModelTests
 
         var device = Assert.Single(_vm.Devices);
         Assert.Equal("LocalSend 设备", device.DeviceName);
-        Assert.False(device.SupportsTls);
+        Assert.False(device.Device.SupportsTls);
     }
 
     [Fact]
@@ -124,6 +129,40 @@ public class DeviceListViewModelTests
 
         var device = Assert.Single(_vm.Devices);
         Assert.Equal("localsend:abc", device.DeviceId);
+    }
+
+    [Fact]
+    public async Task RefreshDevices_RemovesFileShareDeviceMissingFromOnlineSnapshot()
+    {
+        _manager.Raise(m => m.OnDeviceDiscovered += null, Device("fs-1", "PC", "192.168.1.20"));
+        Assert.Single(_vm.Devices);
+
+        _manager.Setup(m => m.RefreshDevicesAsync()).Returns(Task.CompletedTask);
+        _manager.Setup(m => m.GetDiscoveredDevices()).Returns(Array.Empty<DeviceInfo>());
+        _host.SetupGet(h => h.Peers).Returns(Array.Empty<LocalSendPeer>());
+
+        _vm.RefreshDevicesCommand.Execute(null);
+
+        await FakeShellContext.WaitUntilAsync(() => !_vm.IsScanning && _shell.StatusMessage.Contains("扫描完成"));
+        Assert.Empty(_vm.Devices);
+    }
+
+    [Fact]
+    public async Task RefreshDevices_RemovesLocalSendDeviceMissingFromOnlineSnapshot()
+    {
+        var peer = LocalSendPeer.Create(
+            "localsend:abc", "Phone", "192.168.1.20", 53317, usesHttps: true, "fp", isMobileDevice: true);
+        _host.Raise(h => h.PeerDiscovered += null, peer);
+        Assert.Single(_vm.Devices);
+
+        _manager.Setup(m => m.RefreshDevicesAsync()).Returns(Task.CompletedTask);
+        _manager.Setup(m => m.GetDiscoveredDevices()).Returns(Array.Empty<DeviceInfo>());
+        _host.SetupGet(h => h.Peers).Returns(Array.Empty<LocalSendPeer>());
+
+        _vm.RefreshDevicesCommand.Execute(null);
+
+        await FakeShellContext.WaitUntilAsync(() => !_vm.IsScanning && _shell.StatusMessage.Contains("扫描完成"));
+        Assert.Empty(_vm.Devices);
     }
 
     [Fact]

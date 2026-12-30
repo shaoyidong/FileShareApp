@@ -1,5 +1,6 @@
 using FileShare.Core.Common;
 using FileShare.Core.Models;
+using FileShare.Core.Services;
 using LocalSend.Core;
 using LocalSend.Core.Http.DtoV2;
 using LocalSend.Core.Http.Server;
@@ -419,16 +420,20 @@ public sealed partial class LocalSendInteropHost
                 return;
             }
 
-            _logger.LogInformation("LocalSend 收到文件: {Path}", targetPath);
-            Report(ExternalTransferUpdate.For(transferId, fileName, fileSize,
-                TransferDirection.Receive, TransferStatus.Completed, fileSize,
-                peer.SenderId, targetPath));
+            var finalPath = targetPath;
+            var finalDirectory = directory;
+            var finalFileName = fileName;
 
-            await _historyRecorder.RecordReceivedFileAsync(peer.SenderId, peer.SenderName, directory, targetPath)
+            _logger.LogInformation("LocalSend 收到文件: {Path}", finalPath);
+            Report(ExternalTransferUpdate.For(transferId, finalFileName, fileSize,
+                TransferDirection.Receive, TransferStatus.Completed, fileSize,
+                peer.SenderId, finalPath));
+
+            await _historyRecorder.RecordReceivedFileAsync(peer.SenderId, peer.SenderName, finalDirectory, finalPath)
                 .ConfigureAwait(false);
 
-            FileReceived?.Invoke(targetPath);
-            _uiBridge?.ShowToast(Text("收到 LocalSend 文件"), $"{fileName}（已保存到 {directory}）");
+            FileReceived?.Invoke(finalPath);
+            _uiBridge?.ShowToast(Text("收到 LocalSend 文件"), $"{finalFileName}（已保存到 {finalDirectory}）");
         }
         catch (Exception ex)
         {

@@ -24,7 +24,7 @@ namespace FileShare.Core.Network;
 /// 只负责「编排」：接受连接、分派请求、串起一次传输的生命周期。
 /// 具体职责已拆分到 <see cref="ConnectionLimiter"/>（并发限额）、<see cref="ReceiveTransferRegistry"/>（传输状态）、
 /// <see cref="ReceiveFileStore"/>（落点与续传判定）、<see cref="TransferProgressTracker"/>（进度与速率）、
-/// <see cref="TransferRateLimiter"/>（发送限速）、<see cref="TlsTransferChannel"/>（TLS 握手与指纹校验）、
+/// <see cref="TlsTransferChannel"/>（TLS 握手与指纹校验）、
 /// <see cref="TransferFrameCodec"/>（帧编解码）。
 /// 传输链路按方向拆分到 partial 文件：
 /// <c>TcpFileTransferService.Receive.cs</c>（接收）、<c>TcpFileTransferService.Send.cs</c>（发送）、
@@ -53,7 +53,6 @@ public partial class TcpFileTransferService : IFileTransferService
     private readonly ConnectionLimiter _connectionLimiter;
     private readonly ReceiveTransferRegistry _registry;
     private readonly TransferProgressTracker _progress;
-    private readonly TransferRateLimiter _rateLimiter;
     private readonly TlsTransferChannel _tls;
     private readonly ReceiveFileStore _fileStore;
     private readonly ILogger<TcpFileTransferService> _logger;
@@ -113,7 +112,6 @@ public partial class TcpFileTransferService : IFileTransferService
         bool tlsEnabled = false,
         ILoggerFactory? loggerFactory = null,
         FileNameConflictPolicy conflictPolicy = FileNameConflictPolicy.Rename,
-        int rateLimitKBps = 0,
         CryptoManager? cryptoManager = null)
     {
         _port = port;
@@ -123,7 +121,6 @@ public partial class TcpFileTransferService : IFileTransferService
         _connectionLimiter = new ConnectionLimiter(MaxConcurrentConnections, MaxConnectionsPerIp, _logger);
         _registry = new ReceiveTransferRegistry();
         _progress = new TransferProgressTracker();
-        _rateLimiter = new TransferRateLimiter(rateLimitKBps > 0 ? rateLimitKBps * 1024 : 0);
         _fileStore = new ReceiveFileStore(directoryService, conflictPolicy, _logger);
         _tls = TlsTransferChannel.Create(tlsEnabled, _logger, cryptoManager);
     }

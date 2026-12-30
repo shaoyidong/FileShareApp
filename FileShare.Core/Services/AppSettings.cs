@@ -75,9 +75,6 @@ public sealed class AppSettings
     /// <summary>多文件同时发送的并发数量（1~4，1 表示逐个发送）。</summary>
     public int ParallelTransfers { get; set; } = 1;
 
-    /// <summary>发送限速（KB/s），0 表示不限速。</summary>
-    public int UploadLimitKBps { get; set; }
-
     /// <summary>是否启用「网页分享」（浏览器上传，无需安装 App）。</summary>
     public bool WebShareEnabled { get; set; }
 
@@ -151,7 +148,6 @@ public sealed class AppSettings
             MulticastPort = MulticastPort,
             BroadcastPort = BroadcastPort,
             ParallelTransfers = ParallelTransfers,
-            UploadLimitKBps = UploadLimitKBps,
             WebShareEnabled = WebShareEnabled,
             WebSharePort = WebSharePort,
             WebSharePin = WebSharePin,
@@ -220,11 +216,6 @@ public sealed class AppSettings
         if (ParallelTransfers is < 1 or > 4)
         {
             ParallelTransfers = 1;
-        }
-
-        if (UploadLimitKBps < 0 || UploadLimitKBps > 1_000_000)
-        {
-            UploadLimitKBps = 0;
         }
 
         if (WebSharePort is < 1024 or > 65535)

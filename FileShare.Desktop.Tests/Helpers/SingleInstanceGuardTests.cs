@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
-using FileShare.Desktop.Helpers;
+using FileShare.Presentation.Helpers;
+using Xunit;
 
 namespace FileShare.Desktop.Tests.Helpers;
 

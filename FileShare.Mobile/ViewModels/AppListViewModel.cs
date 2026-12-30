@@ -10,6 +10,7 @@ using System.IO;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Messaging.Messages;
 using FileShare.Mobile.Messages;
+using Shyd.Prism.Mvvm;
 
 namespace FileShare.Mobile.ViewModels;
 
@@ -89,15 +90,7 @@ public partial class AppListViewModel : ViewModelBase
         try
         {
             // 检查并请求必要的权限
-            var hasStoragePermission = await _permissionService.RequestStoragePermissionAsync();
             var hasQueryPackagesPermission = await _permissionService.RequestQueryAllPackagesPermissionAsync();
-
-            if (!hasStoragePermission)
-            {
-                await _alertService.DisplayToastAsync(L.Get("权限不足, 需要存储权限来提取和发送APK文件"));
-                _logger.LogWarning("存储权限不足");
-                return;
-            }
 
             if (!hasQueryPackagesPermission)
             {

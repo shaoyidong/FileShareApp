@@ -1,3 +1,4 @@
+using ITrayService = FileShare.Desktop.Services.ITrayService;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -7,6 +8,7 @@ using FileShare.Desktop.ViewModels;
 using System;
 using System.ComponentModel;
 using System.Linq;
+using FileShare.Presentation.Services;
 
 namespace FileShare.Desktop.Views;
 

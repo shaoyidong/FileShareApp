@@ -2,6 +2,7 @@ using FileShare.Core.Models;
 using FileShare.Core.Network;
 using FileShare.Core.Services;
 using Moq;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 
@@ -80,7 +81,7 @@ public class TlsFileTransferIntegrationTests
                 SupportsTls = true
             };
 
-            var success = await sender.SendFileAsync(sourceFile, target, "sender-device", null, null, TestContext.Current.CancellationToken);
+            var success = await sender.SendFileAsync(sourceFile, target, "sender-device", null, null, null, TestContext.Current.CancellationToken);
 
             if (!success)
             {

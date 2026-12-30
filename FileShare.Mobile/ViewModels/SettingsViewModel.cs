@@ -1,148 +1,99 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using FileShare.Core.Models;
 using FileShare.Core.Services;
+using FileShare.Presentation.Services;
+using FileShare.Presentation.ViewModels;
 using FileShare.Mobile.Helpers;
 using FileShare.Mobile.Localization;
 using FileShare.Mobile.Services;
 using FileShare.Mobile.Views;
 using Shyd.Prism.Localization;
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
 using Microsoft.Maui.Storage;
+using System.IO;
+using System.Linq;
 
 namespace FileShare.Mobile.ViewModels;
 
 /// <summary>
-/// 移动端设置页：本机信息、传输偏好、外观、关于。
-/// 部分设置（设备名 / 加密 / 发现方式 / 端口）在服务启动时读取，修改后需重启应用生效。
+/// 移动端设置页：公共设置（设备名 / 加密 / 同名策略 / 发现方式 / 并行传输 / LocalSend 互通）
+/// 复用 <see cref="CoreSettingsViewModelBase"/>；这里只保留移动端专属的保存目录展示、主题、
+/// 语言重启生效提示、日志导出与关于页导航。
 /// </summary>
-public partial class SettingsViewModel : ViewModelBase
+public partial class SettingsViewModel : CoreSettingsViewModelBase
 {
-    private readonly IAppSettingsService _settingsService;
-    private readonly IFileShareServiceManager _serviceManager;
     private readonly IAlertService _alertService;
     private readonly IPickerService _pickerService;
-    private readonly IPermissionService _permissionService;
     private readonly ILogger<SettingsViewModel> _logger;
-    private readonly FileShare.LocalSend.ILocalSendInteropHost? _localSendHost;
+    private readonly IWebShareHost? _webShareHost;
 
     public SettingsViewModel(
         IAppSettingsService settingsService,
         IFileShareServiceManager serviceManager,
         IAlertService alertService,
         IPickerService pickerService,
-        IPermissionService permissionService,
         ILoggerFactory loggerFactory,
-        FileShare.LocalSend.ILocalSendInteropHost? localSendHost = null)
+        FileShare.LocalSend.ILocalSendInteropHost? localSendHost = null,
+        IWebShareHost? webShareHost = null)
+        : base(settingsService, serviceManager, localSendHost, alertService)
     {
-        _settingsService = settingsService;
-        _serviceManager = serviceManager;
-        _alertService = alertService;
-        _pickerService = pickerService;
-        _permissionService = permissionService;
+        _alertService = alertService ?? throw new ArgumentNullException(nameof(alertService));
+        _pickerService = pickerService ?? throw new ArgumentNullException(nameof(pickerService));
         _logger = loggerFactory.CreateLogger<SettingsViewModel>();
-        _localSendHost = localSendHost;
+        _webShareHost = webShareHost;
 
         LoadSettings();
-        RefreshStorageAccessState();
     }
 
-    [ObservableProperty]
-    public partial string DeviceName { get; set; } = string.Empty;
+    /// <summary>设备类型名称（与公共的 DeviceTypeOptions 一一对应）。</summary>
+    public string[] DeviceTypeNames => DeviceTypeOptions.Select(o => o.Text).ToArray();
 
-    [ObservableProperty]
-    public partial bool TlsEnabled { get; set; }
-
-    [ObservableProperty]
-    public partial string SaveDirectoryText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial int ConflictPolicyIndex { get; set; }
-
-    [ObservableProperty]
-    public partial string UploadLimitText { get; set; } = "0";
-
-    [ObservableProperty]
-    public partial bool EnableMdns { get; set; }
-
-    [ObservableProperty]
-    public partial bool EnableMulticast { get; set; }
-
-    [ObservableProperty]
-    public partial bool EnableBroadcast { get; set; }
-
-    [ObservableProperty]
-    public partial int ThemeIndex { get; set; }
-
-    /// <summary>是否启用与官方 LocalSend 客户端互通（本机作为 LocalSend 接收端并主动发现对端）。</summary>
-    [ObservableProperty]
-    public partial bool LocalSendEnabled { get; set; }
-
-    /// <summary>LocalSend 监听端口（默认 53317）。</summary>
-    [ObservableProperty]
-    public partial string LocalSendPortText { get; set; } = "53317";
-
-    [ObservableProperty]
-    public partial bool IsBusy { get; set; }
-
-    /// <summary>当前平台是否支持「所有文件访问权限」（Android 11+ 才显示对应设置项）。</summary>
-    [ObservableProperty]
-    public partial bool IsAllFilesAccessSupported { get; set; }
-
-    /// <summary>「所有文件访问权限」当前是否已开启。</summary>
-    [ObservableProperty]
-    public partial bool IsAllFilesAccessGranted { get; set; }
-
-    /// <summary>设置页展示的权限状态说明。</summary>
-    [ObservableProperty]
-    public partial string AllFilesAccessStatusText { get; set; } = string.Empty;
-
-    /// <summary>是否显示「去开启」按钮。</summary>
-    public bool NeedsAllFilesAccess => IsAllFilesAccessSupported && !IsAllFilesAccessGranted;
-
-    partial void OnIsAllFilesAccessSupportedChanged(bool value) => OnPropertyChanged(nameof(NeedsAllFilesAccess));
-
-    partial void OnIsAllFilesAccessGrantedChanged(bool value) => OnPropertyChanged(nameof(NeedsAllFilesAccess));
-
-    /// <summary>
-    /// 重新读取权限状态。页面每次显示时调用，确保从系统设置页返回后状态立即刷新；
-    /// 未开启时接收目录会回退到应用专属目录，因此无需重启应用。
-    /// </summary>
-    public void RefreshStorageAccessState()
+    /// <summary>当前设备类型索引（Picker 以索引绑定，底层复用公共的 SelectedDeviceType）。</summary>
+    public int DeviceTypeIndex
     {
-        IsAllFilesAccessSupported = _permissionService.SupportsAllFilesAccess;
-        IsAllFilesAccessGranted = _permissionService.IsAllFilesAccessGranted;
-        AllFilesAccessStatusText = !IsAllFilesAccessSupported
-            ? string.Empty
-            : IsAllFilesAccessGranted
-                ? L.Get("已开启：接收的文件会保存到相册 / 下载等公共目录")
-                : L.Get("未开启：接收的文件会保存到应用专属目录");
-    }
-
-    [RelayCommand]
-    private async Task RequestAllFilesAccessAsync()
-    {
-        try
+        get
         {
-            var granted = await _permissionService.RequestAllFilesAccessAsync();
-            RefreshStorageAccessState();
-            await _alertService.DisplayToastAsync(granted
-                ? L.Get("已开启所有文件访问权限，接收的文件会保存到公共目录")
-                : L.Get("尚未开启所有文件访问权限，接收的文件仍保存到应用专属目录"));
+            if (SelectedDeviceType is not null)
+            {
+                for (var i = 0; i < DeviceTypeOptions.Count; i++)
+                {
+                    if (DeviceTypeOptions[i].Value == SelectedDeviceType.Value)
+                    {
+                        return i;
+                    }
+                }
+            }
+
+            return 0;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        set
         {
-            _logger.LogWarning(ex, "申请所有文件访问权限失败");
-            await _alertService.DisplayToastAsync(L.Get("无法打开系统权限页面，请到系统设置中手动开启"));
+            if (value >= 0 && value < DeviceTypeOptions.Count)
+            {
+                SelectedDeviceType = DeviceTypeOptions[value];
+            }
         }
     }
 
-    /// <summary>同名文件处理策略选项。</summary>
-    public string[] ConflictPolicies { get; } = { L.Get("自动重命名"), L.Get("覆盖同名文件") };
+    [ObservableProperty]
+    public partial bool WebShareEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial string WebSharePortText { get; set; } = "8088";
+
+    [ObservableProperty]
+    public partial string WebShareUrlText { get; set; } = L.Get("（未启用）");
+
+    [ObservableProperty]
+    public partial string WebSharePinText { get; set; } = "-";
 
     /// <summary>主题选项。</summary>
     public string[] ThemeOptions { get; } = { L.Get("跟随系统"), L.Get("浅色"), L.Get("深色") };
+
+    [ObservableProperty]
+    public partial int ThemeIndex { get; set; }
 
     /// <summary>语言选项（语言名称本身不做翻译，始终用其母语显示）。</summary>
     public string[] LanguageOptions { get; } = { "简体中文", "English" };
@@ -157,13 +108,39 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>打开设置页时的语言代码，用于判断本次保存是否切换了语言。</summary>
     private string _initialLanguageCode = "zh-CN";
 
-    public string SaveDirectoryDisplay => string.IsNullOrWhiteSpace(SaveDirectoryText)
-        ? L.Get("按类型自动归类：图片 / 视频 / 音乐 / 文档 / 下载")
-        : SaveDirectoryText;
+    [ObservableProperty]
+    public partial bool IsBusy { get; set; }
+
+    /// <summary>
+    /// 是否支持自定义接收目录。Android 不使用「所有文件访问权限」，
+    /// 接收文件固定按类型发布到公共分类目录（无需额外权限）。
+    /// </summary>
+#if ANDROID
+    public bool CanChooseSaveDirectory => false;
+#else
+    public bool CanChooseSaveDirectory => true;
+#endif
+
+    protected override bool SupportsCustomSaveDirectory => CanChooseSaveDirectory;
+
+    public string SaveDirectoryDisplay
+    {
+        get
+        {
+#if ANDROID
+            return L.Get("公共目录（按文件类型自动归类）");
+#else
+            return string.IsNullOrWhiteSpace(SaveDirectory)
+                ? L.Get("按文件类型自动归类")
+                : SaveDirectory;
+#endif
+        }
+    }
 
     public string VersionText => L.F("版本 {0}", AppInfo.Current.VersionString);
 
-    partial void OnSaveDirectoryTextChanged(string value) => OnPropertyChanged(nameof(SaveDirectoryDisplay));
+    protected override void OnSaveDirectoryChangedCore(string value) =>
+        OnPropertyChanged(nameof(SaveDirectoryDisplay));
 
     partial void OnThemeIndexChanged(int value)
     {
@@ -172,55 +149,67 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void LoadSettings()
     {
-        var settings = _settingsService.Current;
-        DeviceName = settings.DeviceName;
-        TlsEnabled = settings.TlsEnabled;
-        SaveDirectoryText = settings.SaveDirectory ?? string.Empty;
-        ConflictPolicyIndex = (int)settings.ConflictPolicy;
-        UploadLimitText = settings.UploadLimitKBps.ToString();
-        EnableMdns = settings.EnableMdns;
-        EnableMulticast = settings.EnableMulticast;
-        EnableBroadcast = settings.EnableBroadcast;
+        LoadCoreSettings();
+        OnPropertyChanged(nameof(DeviceTypeIndex));
+        RefreshTrustedDevices();
+
+        var settings = SettingsService.Current;
+        WebShareEnabled = settings.WebShareEnabled;
+        WebSharePortText = settings.WebSharePort.ToString();
+        RefreshWebShareStatus();
+
         ThemeIndex = (int)ThemeHelper.Current;
-        LocalSendEnabled = settings.LocalSendEnabled;
-        LocalSendPortText = settings.LocalSendPort.ToString();
 
         _initialLanguageCode = UiLanguagePreference.Get();
         var languageIndex = Array.IndexOf(LanguageCodes, _initialLanguageCode);
         LanguageIndex = languageIndex < 0 ? 0 : languageIndex;
     }
 
-    [RelayCommand]
-    private async Task SaveAsync()
+    private void RefreshWebShareStatus()
     {
-        var name = DeviceName?.Trim();
-        if (string.IsNullOrWhiteSpace(name))
+        if (_webShareHost is null || string.IsNullOrEmpty(_webShareHost.Url))
         {
-            await _alertService.DisplayToastAsync(L.Get("设备名称不能为空"));
+            WebShareUrlText = L.Get("（未启用）");
+            WebSharePinText = "-";
             return;
         }
 
-        var limit = 0;
-        if (!string.IsNullOrWhiteSpace(UploadLimitText))
+        WebShareUrlText = _webShareHost.Url;
+        WebSharePinText = _webShareHost.Pin;
+    }
+
+    [RelayCommand]
+    private async Task SaveAsync()
+    {
+        // 移动端沿用宽松处理：端口留空或非法时回退默认 53317，而不是阻止保存。
+        NormalizeLocalSendPort();
+
+        var error = ValidateDeviceName();
+        if (error is not null)
         {
-            _ = int.TryParse(UploadLimitText.Trim(), out limit);
+            await _alertService.DisplayToastAsync(error);
+            return;
         }
 
-        if (limit < 0)
+        error = ValidateParallelTransfers(out var parallelism);
+        if (error is not null)
         {
-            limit = 0;
+            await _alertService.DisplayToastAsync(error);
+            return;
         }
 
-        var localSendPort = 53317;
-        if (!string.IsNullOrWhiteSpace(LocalSendPortText))
+        error = ValidateLocalSendPort(out var localSendPort);
+        if (error is not null)
         {
-            _ = int.TryParse(LocalSendPortText.Trim(), out localSendPort);
+            await _alertService.DisplayToastAsync(error);
+            return;
         }
 
-        if (localSendPort is < 1024 or > 65535)
+        error = ValidateWebSharePort(out var webSharePort);
+        if (error is not null)
         {
-            localSendPort = 53317;
-            LocalSendPortText = "53317";
+            await _alertService.DisplayToastAsync(error);
+            return;
         }
 
         var languageCode = LanguageCodes[Math.Clamp(LanguageIndex, 0, LanguageCodes.Length - 1)];
@@ -229,42 +218,29 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             IsBusy = true;
-            _settingsService.Update(settings =>
+            SaveCoreSettings(parallelism, localSendPort);
+            SettingsService.Update(s =>
             {
-                settings.DeviceName = name;
-                settings.TlsEnabled = TlsEnabled;
-                settings.SaveDirectory = string.IsNullOrWhiteSpace(SaveDirectoryText) ? null : SaveDirectoryText.Trim();
-                settings.ConflictPolicy = ConflictPolicyIndex == 1
-                    ? FileNameConflictPolicy.Overwrite
-                    : FileNameConflictPolicy.Rename;
-                settings.UploadLimitKBps = limit;
-                settings.EnableMdns = EnableMdns;
-                settings.EnableMulticast = EnableMulticast;
-                settings.EnableBroadcast = EnableBroadcast;
-                settings.LocalSendEnabled = LocalSendEnabled;
-                settings.LocalSendPort = localSendPort;
+                s.WebShareEnabled = WebShareEnabled;
+                s.WebSharePort = webSharePort;
             });
+
+            _webShareHost?.Apply();
+            RefreshWebShareStatus();
 
             // 语言属于 UI 层偏好，单独保存，不写进 Core 的 AppSettings
             UiLanguagePreference.Set(languageCode);
 
             // LocalSend 互通开关/端口属于热生效配置，保存后立即应用
-            try
+            if (LocalSendHost is null)
             {
-                if (_localSendHost is null)
-                {
-                    _logger.LogWarning("LocalSend 互通组件未注册，跳过应用设置");
-                }
-                else
-                {
-                    _localSendHost.Apply();
-                    _logger.LogInformation("LocalSend 配置已应用: Enabled={Enabled}, Port={Port}",
-                        LocalSendEnabled, localSendPort);
-                }
+                _logger.LogWarning("LocalSend 互通组件未注册，跳过应用设置");
             }
-            catch (Exception ex)
+            else
             {
-                _logger.LogWarning(ex, "应用 LocalSend 互通设置失败");
+                ApplyLocalSendHost();
+                _logger.LogInformation("LocalSend 配置已应用: Enabled={Enabled}, Port={Port}",
+                    LocalSendEnabled, localSendPort);
             }
 
             ThemeHelper.Current = (AppTheme)Math.Clamp(ThemeIndex, 0, 2);
@@ -295,19 +271,83 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
+    // 端口：留空或非法时回退默认 53317
+    private void NormalizeLocalSendPort()
+    {
+        if (!int.TryParse(LocalSendPortText?.Trim(), out var port) || port is < 1024 or > 65535)
+        {
+            LocalSendPortText = "53317";
+        }
+    }
+
+    private string? ValidateWebSharePort(out int port)
+    {
+        port = 8088;
+        var text = WebSharePortText?.Trim();
+        if (!int.TryParse(text, out port) || port is < 1024 or > 65535)
+        {
+            return L.Get("网页分享端口必须是 1024~65535 之间的整数");
+        }
+
+        return null;
+    }
+
+    protected override void OnLocalSendApplyFailed(Exception ex) =>
+        _logger.LogWarning(ex, "应用 LocalSend 互通设置失败");
+
+    [RelayCommand]
+    private async Task OpenWebShareAsync()
+    {
+        var url = _webShareHost?.Url;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            await _alertService.DisplayToastAsync(L.Get("网页分享未启用，请先勾选「启用网页分享」并保存"));
+            return;
+        }
+
+        try
+        {
+            await Launcher.OpenAsync(url);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "打开网页分享地址失败");
+            await _alertService.DisplayToastAsync(L.F("打开失败: {0}", ex.Message));
+        }
+    }
+
+    [RelayCommand]
+    private async Task RegenerateWebSharePinAsync()
+    {
+        if (_webShareHost is null)
+        {
+            return;
+        }
+
+        var pin = _webShareHost.RegeneratePin();
+        RefreshWebShareStatus();
+        await _alertService.DisplayToastAsync(WebShareEnabled
+            ? L.F("已生成新 PIN：{0}（旧链接立即失效）", pin)
+            : L.Get("已生成新 PIN；启用网页分享后生效"));
+    }
+
     [RelayCommand]
     private async Task ChooseSaveDirectoryAsync()
     {
+        if (!CanChooseSaveDirectory)
+        {
+            return;
+        }
+
         try
         {
-            var folder = await _pickerService.PickFolderAsync(L.Get("选择接收文件的保存位置"), forSaving: true);
+            var folder = await _pickerService.OpenFolderPickerAsync(L.Get("选择接收文件的保存位置"));
             if (string.IsNullOrEmpty(folder))
             {
-                await _alertService.DisplayToastAsync(L.Get("当前平台不支持直接选择文件夹，将按文件类型自动归类"));
                 return;
             }
 
-            SaveDirectoryText = folder;
+            SaveDirectory = folder;
         }
         catch (Exception ex)
         {
@@ -319,26 +359,27 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private async Task ResetSaveDirectoryAsync()
     {
-        SaveDirectoryText = string.Empty;
-        await _alertService.DisplayToastAsync(L.Get("已改为按文件类型自动归类（保存后生效）"));
-    }
-
-    [RelayCommand]
-    private async Task ClearTrustedDevicesAsync()
-    {
-        var confirmed = await _alertService.DisplayAlertAsync(
-            L.Get("清除信任记录"),
-            L.Get("清除后，所有设备（含 LocalSend 设备）下次连接都会重新记录证书指纹。确定继续吗？"),
-            L.Get("清除"),
-            L.Get("取消"));
-
-        if (!confirmed)
+        if (!CanChooseSaveDirectory)
         {
             return;
         }
 
-        _serviceManager.ClearTrustedDevices();
-        _localSendHost?.ClearTrustedPeers();
+        SaveDirectory = string.Empty;
+        await _alertService.DisplayToastAsync(L.Get("已改为按文件类型自动归类（保存后生效）"));
+    }
+
+    protected override Task<bool> ConfirmClearTrustedDevicesAsync() =>
+        _alertService.ShowConfirmationAsync(
+            L.Get("清除全部信任记录"),
+            L.Get("清除后，所有设备（含 LocalSend 设备）下次连接都会重新记录证书指纹。确定继续吗？"),
+            MessageBoxIcon.Warning,
+            L.Get("清除"),
+            L.Get("取消"));
+
+    protected override async Task OnTrustedDevicesClearedAsync()
+    {
+        LocalSendHost?.ClearTrustedPeers();
+        await base.OnTrustedDevicesClearedAsync();
         await _alertService.DisplayToastAsync(L.Get("已清除全部信任记录"));
     }
 

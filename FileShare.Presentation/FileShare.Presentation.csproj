@@ -6,11 +6,19 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- SingleInstanceNotice 使用 LibraryImport 调用平台原生提示框 -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- MVVM 基座（ObservableObject）与 i18n（Loc.Get / Loc.F）：桌面端与移动端共用同一版本 -->
+    <!-- 内置语言包（三端共享同一份）；LogicalName 含 .Localization.packs. 便于 AppLanguagePacks 扫描 -->
+    <EmbeddedResource Include="Localization\packs\*.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- MVVM 基座（Shyd ViewModelBase 继承 ObservableObject，可直接用于 Prism 导航页面）与 i18n -->
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
     <PackageReference Include="Shyd.Prism.Core" Version="1.1.0" />
   </ItemGroup>

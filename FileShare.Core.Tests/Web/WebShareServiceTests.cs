@@ -1,6 +1,7 @@
 using FileShare.Core.Web;
 using System.Net.Http;
 using System.Text;
+using Xunit;
 
 namespace FileShare.Core.Tests.Web;
 

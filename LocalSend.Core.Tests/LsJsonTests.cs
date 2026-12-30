@@ -3,6 +3,7 @@ using LocalSend.Core;
 using LocalSend.Core.Http.DtoV2;
 using LocalSend.Core.Json;
 using LocalSend.Core.Model;
+using Xunit;
 
 namespace LocalSend.Core.Tests;
 

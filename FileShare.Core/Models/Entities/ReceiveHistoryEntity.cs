@@ -15,14 +15,14 @@ namespace FileShare.Core.Models.Entities
         public int Id { get; set; }
 
         /// <summary>
-        /// 对端设备ID（接收时为发送方，发送时为接收方）
+        /// 对端设备 ID（接收时为发送方，发送时为接收方）。
         /// </summary>
-        public required string SenderId { get; set; }
+        public required string PeerId { get; set; }
 
         /// <summary>
-        /// 对端设备名
+        /// 对端设备名（接收时为发送方名称，发送时为接收方名称）。
         /// </summary>
-        public string? SenderDeviceName { get; set; }
+        public string? PeerName { get; set; }
 
         /// <summary>
         /// 文件名（接收记录里是实际落盘的名字，可能带 " (1)" 后缀）
@@ -65,12 +65,6 @@ namespace FileShare.Core.Models.Entities
         /// 传输方向（Receive = 接收，Send = 发送）。
         /// </summary>
         public TransferDirection Direction { get; set; }
-
-        /// <summary>对端设备 ID（新版字段，与 <see cref="SenderId"/> 等价，语义更清晰）。</summary>
-        public string? PeerId { get; set; }
-
-        /// <summary>对端设备名（新版字段）。</summary>
-        public string? PeerName { get; set; }
 
         /// <summary>
         /// 原生文本消息全文。非空表示这是一条消息记录（没有可打开的文件）。

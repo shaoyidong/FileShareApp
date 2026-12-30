@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using FileShare.Mobile.ViewModels;
 using FileShare.Mobile.Views;
+using Shyd.Prism.Mvvm;
 
 namespace FileShare.Mobile.Helpers;
 

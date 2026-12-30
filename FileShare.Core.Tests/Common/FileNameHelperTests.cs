@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using FileShare.Core.Common;
 using FileShare.Core.Models;
+using Xunit;
 
 namespace FileShare.Core.Tests.Common;
 

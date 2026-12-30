@@ -1,6 +1,7 @@
 using System.IO;
 using System.Threading.Channels;
 using LocalSend.Core.Http.Server.Common;
+using Xunit;
 
 namespace LocalSend.Core.Tests;
 

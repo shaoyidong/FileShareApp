@@ -17,8 +17,8 @@
 
 | 本地文件 | 上游（`packages/core/src/...`） | 说明 |
 |---|---|---|
-| `Http/DtoV2/RegisterDtosV2.cs`、`PrepareUploadDtosV2.cs`、`DownloadDtosV2.cs`、`MulticastMessageV2.cs`、`ProtocolTypeV2.cs`、`DeviceTypeV2Converter.cs` | `http/dto_v2.rs` | v2 注册/上传/下载/组播 DTO 与枚举转换器 |
-| `Http/Dto/RegisterDto.cs`、`PrepareUploadDtos.cs`、`CommonDtos.cs`、`Converters.cs`、`ProtocolType.cs` | `http/dto.rs` | v3/v1 HTTP DTO 及 v2↔v3 转换 |
+| `Http/DtoV2/RegisterDtosV2.cs`、`PrepareUploadDtosV2.cs`、`DownloadDtosV2.cs`、`MulticastMessageV2.cs`、`ProtocolTypeV2.cs`、`DeviceTypeV2JsonConverter.cs` | `http/dto_v2.rs` | v2 注册/上传/下载/组播 DTO 与枚举转换器 |
+| `Http/Dto/RegisterDto.cs`、`PrepareUploadDtos.cs`、`CommonDtos.cs`、`DtoConverters.cs`、`ProtocolType.cs` | `http/dto.rs` | v3/v1 HTTP DTO 及 v2↔v3 转换 |
 | `Http/DtoV2/ProtocolVersionV2.cs` | `http/dto_v2.rs`（`PROTOCOL_VERSION_V2`） | 版本号常量，值由 `LocalSendProtocol.ServerVersion` 统一持有 |
 | `Http/State/ClientInfo.cs` | `http/state.rs` | 本机设备信息 |
 | `Http/StatusCodeError.cs` | `http/mod.rs` | HTTP 状态码错误 |
@@ -32,7 +32,7 @@
 | `Http/Client/LsHttpClientV2.cs` | `http/client/v2.rs` | v2 客户端（register / prepare-upload / upload / cancel / info / download） |
 | `Http/Client/LsHttpClientV3.cs` | `http/client/v3.rs` | v3 客户端（nonce / register / prepare-upload / upload / cancel） |
 | `Http/Client/HttpClientFactory.cs` | `http/client/mod.rs` | 共享 HttpClient、客户端证书、上传流 |
-| `Http/Client/ClientError.cs`、`RegisterResponseExtensions.cs`、`ResultWithPublicKey.cs` | `http/client/mod.rs` 等 | 客户端错误与响应扩展 |
+| `Http/Client/ClientError.cs`、`HttpResponseExtensions.cs`、`ResultWithPublicKey.cs` | `http/client/mod.rs` 等 | 客户端错误与响应扩展 |
 
 ### HTTP 服务端（P1）
 

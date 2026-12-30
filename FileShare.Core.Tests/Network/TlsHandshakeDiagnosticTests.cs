@@ -1,9 +1,10 @@
-﻿using FileShare.Core.Crypto;
+using FileShare.Core.Crypto;
 using FileShare.Core.Network;
 using FileShare.Crypto;
 using System.ComponentModel;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 

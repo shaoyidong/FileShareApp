@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using FileShare.Core.Network;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 

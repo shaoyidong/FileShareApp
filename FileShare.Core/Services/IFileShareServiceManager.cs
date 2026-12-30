@@ -71,18 +71,18 @@ public interface IFileShareServiceManager : IDisposable, IAsyncDisposable
     Task<bool> SendFileAsync(string filePath, DeviceInfo targetDevice);
 
     /// <summary>
-    /// 一次发送多个文件（顺序发送）。
+    /// 一次发送多个文件（按并发数并行发送）。
     /// </summary>
     /// <param name="filePaths">文件路径列表。</param>
     /// <param name="targetDevice">目标设备。</param>
     /// <param name="progress">批次进度。</param>
+    /// <param name="parallelism">并发数量（1~4）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     Task<bool> SendFilesAsync(
         IReadOnlyList<string> filePaths,
         DeviceInfo targetDevice,
-        IProgress<FileSendProgress>? progress = null,       
+        IProgress<FileSendProgress>? progress = null,
         int parallelism = 1,
-        TransferQueueControl? queue = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -91,14 +91,13 @@ public interface IFileShareServiceManager : IDisposable, IAsyncDisposable
     /// <param name="folderPath">本地文件夹。</param>
     /// <param name="targetDevice">目标设备。</param>
     /// <param name="progress">批次进度。</param>
-    /// <param name="cancellationToken">取消令牌。</param>
     /// <param name="parallelism">并发数量（1~4）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     Task<bool> SendFolderAsync(
         string folderPath,
         DeviceInfo targetDevice,
-        IProgress<FileSendProgress>? progress = null,        
+        IProgress<FileSendProgress>? progress = null,
         int parallelism = 1,
-        TransferQueueControl? queue = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -113,13 +112,12 @@ public interface IFileShareServiceManager : IDisposable, IAsyncDisposable
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 发送单个文件（队列逐项发送时使用）。
+    /// 发送单个文件（可保留对端相对路径，供重试与按目录结构发送使用）。
     /// </summary>
     Task<bool> SendSingleAsync(
         string filePath,
         DeviceInfo targetDevice,
         string? relativePath = null,
-        TransferQueueControl? queue = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -159,6 +157,12 @@ public interface IFileShareServiceManager : IDisposable, IAsyncDisposable
     /// 手动刷新设备列表
     /// </summary>
     Task RefreshDevicesAsync();
+
+    /// <summary>
+    /// 当前仍在发现缓存中的在线设备快照（空集合表示当前没有在线设备）。
+    /// 供界面刷新后校对设备列表，清除后台期间遗漏移除的离线条目。
+    /// </summary>
+    IReadOnlyCollection<DeviceInfo> GetDiscoveredDevices();
     
     /// <summary>
     /// 处理文件传输请求

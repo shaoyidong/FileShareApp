@@ -4,6 +4,9 @@ using FileShare.Presentation;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
+using FileShare.Presentation.Abstractions;
+using FileShare.Presentation.Helpers;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Core.Tests.Presentation;
 
@@ -11,11 +14,12 @@ public class TransferListViewModelBaseTests
 {
     private readonly Mock<IFileShareServiceManager> _manager = new();
     private readonly InlineShellContext _shell = new();
+    private readonly UiThreadDispatcher _dispatcher = new(new InlineSynchronizationContext());
     private readonly TestTransferListViewModel _vm;
 
     public TransferListViewModelBaseTests()
     {
-        _vm = new TestTransferListViewModel(_manager.Object, _shell, "local-id");
+        _vm = new TestTransferListViewModel(_manager.Object, _shell, _dispatcher, "local-id");
     }
 
     private static FileTransferInfo Info(
@@ -48,7 +52,9 @@ public class TransferListViewModelBaseTests
         var receive = _vm.AddTransferForTest(Info(id: "r-1"));
         var send = _vm.AddTransferForTest(Info(direction: TransferDirection.Send, id: "s-1"));
 
+#pragma warning disable CA1861 // 不要将常量数组作为参数
         Assert.Equal(new[] { "s-1", "r-1" }, _vm.TransferTasks.Select(v => v.TransferId));
+#pragma warning restore CA1861 // 不要将常量数组作为参数
         Assert.Same(receive, Assert.Single(_vm.ReceivedTransferTasks));
         Assert.Same(send, Assert.Single(_vm.SentTransferTasks));
     }
@@ -191,8 +197,12 @@ public class TransferListViewModelBaseTests
 
     private sealed class TestTransferListViewModel : TransferListViewModelBase
     {
-        public TestTransferListViewModel(IFileShareServiceManager manager, IShellStatusContext shell, string localId)
-            : base(manager, shell, localId, NullLogger.Instance)
+        public TestTransferListViewModel(
+            IFileShareServiceManager manager,
+            IShellStatusContext shell,
+            UiThreadDispatcher dispatcher,
+            string localId)
+            : base(manager, shell, dispatcher, localId, NullLogger.Instance)
         {
         }
 
@@ -221,9 +231,12 @@ public class TransferListViewModelBaseTests
     private sealed class InlineShellContext : IShellStatusContext
     {
         public string StatusMessage { get; set; } = string.Empty;
+    }
 
-        public void RunOnUiThread(Action action) => action();
+    private sealed class InlineSynchronizationContext : System.Threading.SynchronizationContext
+    {
+        public override void Post(System.Threading.SendOrPostCallback d, object? state) => d(state);
 
-        public void RunOnUiThread(Func<Task> action) => action().GetAwaiter().GetResult();
+        public override void Send(System.Threading.SendOrPostCallback d, object? state) => d(state);
     }
 }

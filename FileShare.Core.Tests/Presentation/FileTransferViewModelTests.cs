@@ -1,6 +1,7 @@
 using FileShare.Core.Models;
 using FileShare.Presentation;
 using Xunit;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Core.Tests.Presentation;
 
@@ -27,8 +28,8 @@ public class FileTransferViewModelTests
 
         Assert.Equal("t-1", vm.TransferId);
         Assert.Equal("video.mp4", vm.FileName);
-        Assert.Equal("2.0KB", vm.FormattedFileSize);
-        Assert.Equal("1.0KB", vm.FormattedTransferredSize);
+        Assert.Equal("2KB", vm.FormattedFileSize);
+        Assert.Equal("1KB", vm.FormattedTransferredSize);
         Assert.Equal("1.5KB/s", vm.SpeedText);
         Assert.Equal(0.5, vm.ProgressFraction);
         Assert.Equal("/src/video.mp4", vm.SourcePath);

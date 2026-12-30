@@ -1,7 +1,9 @@
 using FileShare.Core.Services;
+using FileShare.Logging;
 using FileShare.Mobile.Helpers;
 using FileShare.Mobile.Localization;
 using FileShare.Mobile.Services;
+using FileShare.Presentation.Localization;
 using FileShare.Mobile.ViewModels;
 using Microsoft.Extensions.Logging;
 using CommunityToolkit.Maui;
@@ -11,6 +13,9 @@ using Microsoft.Maui.Storage;
 using FileShare.Mobile.Views;
 using Serilog;
 using Shyd.Prism.Localization;
+using FileShare.Presentation;
+using FileShare.Presentation.Helpers;
+using FileShare.Presentation.Services;
 
 namespace FileShare.Mobile;
 
@@ -70,7 +75,9 @@ public static class MauiProgram
         // Continue initializing your .NET MAUI App here
 #if ANDROID
         // 注册服务
-        builder.Services.AddSingleton<IPlatformDirectoryService, AndroidDirectoryService>();
+        builder.Services.AddSingleton<AndroidDirectoryService>();
+        builder.Services.AddSingleton<IPlatformDirectoryService>(serviceProvider =>
+            serviceProvider.GetRequiredService<AndroidDirectoryService>());
         builder.Services.AddSingleton<IAppManagementService, AndroidAppManagementService>();
         builder.Services.AddSingleton<IPermissionService, AndroidPermissionService>();
         builder.Services.AddSingleton<IFileTransferForegroundService, AndroidFileTransferForegroundService>();
@@ -86,18 +93,29 @@ public static class MauiProgram
         builder.Services.AddSingleton<IPermissionService, DefaultPermissionService>();
         builder.Services.AddSingleton<IFileTransferForegroundService, DefaultFileTransferForegroundService>();
 #endif
-        builder.Services.AddSingleton<IAppSettingsService>((serviceProvider) =>
-        {
-            var settingsPath = Path.Combine(FileSystem.AppDataDirectory, "settings.json");
-            return new JsonAppSettingsService(settingsPath, serviceProvider.GetService<ILoggerFactory>());
-        });
+        // 统一 UI 线程调度器：共享层只依赖 UiThreadDispatcher，不直接引用 MAUI MainThread
+        builder.Services.AddSingleton<UiThreadDispatcher>(serviceProvider => new UiThreadDispatcher(
+            new MainThreadSynchronizationContext(),
+            serviceProvider.GetService<ILogger<UiThreadDispatcher>>()));
+
+        // 设置 / 消息总线（三端共用）
+        builder.Services.AddFileShareCommonServices(FileSystem.AppDataDirectory);
 
         builder.Services.AddSingleton<IDatabaseService>((serviceProvider) =>
         {
             // 获取应用数据目录
             var appDataDirectory = FileSystem.AppDataDirectory;
             var databasePath = Path.Combine(appDataDirectory, "fileshare.db");
+#if ANDROID
+            // Android 专属：接收文件写入应用专属暂存目录后，在写入历史前通过 MediaStore 发布到公共分类目录
+            var databaseService = new DatabaseService(databasePath, serviceProvider.GetService<ILoggerFactory>());
+            return new AndroidReceivedFileDatabaseService(
+                databaseService,
+                serviceProvider.GetRequiredService<AndroidDirectoryService>(),
+                serviceProvider.GetService<ILoggerFactory>());
+#else
             return new DatabaseService(databasePath);
+#endif
         });
 
         builder.Services.AddSingleton<IFileShareServiceManager, FileShareServiceManager>((serviceProvider) =>
@@ -159,32 +177,40 @@ public static class MauiProgram
                 loggerFactory);
 
             loggerFactory?.CreateLogger("MauiProgram").LogInformation(
-                "FileShareServiceManager 已创建: 设备名={DeviceName}, 类型={DeviceType}, 端口={Port}, 加密={Tls}, 同名策略={ConflictPolicy}, 限速={Limit}KB/s",
+                "FileShareServiceManager 已创建: 设备名={DeviceName}, 类型={DeviceType}, 端口={Port}, 加密={Tls}, 同名策略={ConflictPolicy}",
                 deviceName,
                 deviceType,
                 settings.TransferPort,
                 settings.TlsEnabled,
-                settings.ConflictPolicy,
-                settings.UploadLimitKBps);
+                settings.ConflictPolicy);
 
             return manager;
         });
 
         builder.Services.AddSingleton<INavigation>((serviceProvider) => Microsoft.Maui.Controls.Application.Current?.Windows?[0]?.Navigation!);
         builder.Services.AddSingleton<IAlertService,AlertService>();
-        builder.Services.AddSingleton<IPickerService,MauiPickerService>();
+        builder.Services.AddSingleton<MauiPickerService>();
+        builder.Services.AddSingleton<IMobilePickerService>(serviceProvider => serviceProvider.GetRequiredService<MauiPickerService>());
+        builder.Services.AddSingleton<IPickerService>(serviceProvider => serviceProvider.GetRequiredService<MauiPickerService>());
+        builder.Services.AddSingleton<IClipboardService, MauiClipboardService>();
 
         // LocalSend 互通（接收端 + 主动发送），UI 交互通过 ILocalSendUiBridge 投递到 MAUI 主线程
         builder.Services.AddSingleton<LocalSendUiBridge>();
         builder.Services.AddSingleton<FileShare.LocalSend.ILocalSendUiBridge>(
             serviceProvider => serviceProvider.GetRequiredService<LocalSendUiBridge>());
-        builder.Services.AddSingleton<FileShare.LocalSend.ILocalSendInteropHost>(serviceProvider =>
-            new FileShare.LocalSend.LocalSendInteropHost(
-                serviceProvider.GetRequiredService<IAppSettingsService>(),
-                serviceProvider.GetRequiredService<IPlatformDirectoryService>(),
-                serviceProvider.GetRequiredService<IDatabaseService>(),
-                serviceProvider.GetRequiredService<ILoggerFactory>(),
-                serviceProvider.GetRequiredService<FileShare.LocalSend.ILocalSendUiBridge>()));
+        builder.Services.AddLocalSendInteropHost();
+
+        // 网页分享宿主：与桌面端共用同一实现（接收文件写入数据库并交给系统发布）
+        builder.Services.AddSingleton<IWebShareHost>(serviceProvider => new WebShareHost(
+            serviceProvider.GetRequiredService<IAppSettingsService>(),
+            serviceProvider.GetRequiredService<IPlatformDirectoryService>(),
+            serviceProvider.GetRequiredService<ILoggerFactory>(),
+            toastService: null,
+            databaseService: serviceProvider.GetRequiredService<IDatabaseService>(),
+            uiBridge: serviceProvider.GetRequiredService<LocalSendUiBridge>()));
+
+        // 关于页动态内容（线上获取 + 本地缓存）
+        builder.Services.AddSingleton<IAboutContentService, AboutContentService>();
 
         builder.Services.AddSingleton<ExternalShareCoordinator>();
         builder.Services.AddSingleton<MainPageViewModel>();
@@ -204,6 +230,11 @@ public static class MauiProgram
         // 必须在任何 UI / ViewModel 创建之前完成 i18n 初始化，保证首帧就是用户选择的语言。
         // Loc.Initialize 要早于任何访问 Loc 的代码（语言包目录也在这里确定）。
         InitializeLocalization();
+
+        // 准备关于页动态内容：生成本地 about.json 并后台拉取线上最新配置
+        var aboutService = app.Services.GetRequiredService<IAboutContentService>();
+        aboutService.Initialize(FileSystem.AppDataDirectory);
+        _ = aboutService.RefreshAsync(force: true);
 
         return app;
 	}

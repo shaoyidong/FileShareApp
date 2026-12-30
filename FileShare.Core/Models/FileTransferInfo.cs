@@ -77,27 +77,9 @@ public class FileTransferInfo
     public TransferDirection Direction { get; set; }
 
     /// <summary>
-    /// 传输开始时间（UTC），首次进度采样时设置
-    /// </summary>
-    public DateTime? StartTime { get; set; }
-
-    /// <summary>
     /// 瞬时传输速率（字节/秒），基于最近一次采样计算
     /// </summary>
     public long TransferRateBytesPerSec { get; set; }
-
-    /// <summary>
-    /// 平均传输速率（字节/秒），基于StartTime到当前的总传输量计算
-    /// </summary>
-    public long AverageRateBytesPerSec
-    {
-        get
-        {
-            if (StartTime == null || TransferredSize <= 0) return 0;
-            var elapsed = (DateTime.UtcNow - StartTime.Value).TotalSeconds;
-            return elapsed > 0 ? (long)(TransferredSize / elapsed) : 0;
-        }
-    }
 
     public byte[]? ReceivedHash { get; set; }
 

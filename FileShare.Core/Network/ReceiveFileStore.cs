@@ -134,9 +134,12 @@ internal sealed class ReceiveFileStore
 
     /// <summary>
     /// 把临时文件提交为正式文件（同样遵守同名策略，避免与其他并发传输/已有文件冲突）。
+    /// 成功返回 true，并通过 <paramref name="committedPath"/> 返回最终文件路径；
+    /// 保存目录、文件名等由调用方从最终路径自行解析。
     /// </summary>
-    public bool Commit(string partPath, string finalPath)
+    public bool Commit(string partPath, string finalPath, out string committedPath)
     {
+        committedPath = string.Empty;
         try
         {
             if (!File.Exists(partPath))
@@ -157,6 +160,8 @@ internal sealed class ReceiveFileStore
             }
 
             File.Move(partPath, finalPath, overwrite: true);
+            committedPath = finalPath;
+
             _logger.LogDebug("文件已保存: {Path}", finalPath);
             return true;
         }

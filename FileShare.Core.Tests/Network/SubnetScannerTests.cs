@@ -1,6 +1,7 @@
 using FileShare.Core.Models;
 using FileShare.Core.Network.Discovery;
 using System.Net;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 
@@ -114,8 +115,8 @@ public class SubnetScannerTests
     {
         var hosts = SubnetScanner.EnumerateHosts(IPAddress.Parse("192.168.1.5"), 32);
 
-        Assert.Single(hosts);
-        Assert.Equal("192.168.1.5", hosts[0].ToString());
+        var item = Assert.Single(hosts);
+        Assert.Equal("192.168.1.5", item.ToString());
     }
 
     [Fact]
@@ -128,8 +129,8 @@ public class SubnetScannerTests
 
         var devices = await scanner.ScanAsync("203.0.113.0/30", progress, TestContext.Current.CancellationToken);
 
-        Assert.Single(devices);
-        Assert.Equal("203.0.113.1", devices[0].IpAddress);
+        var item = Assert.Single(devices);
+        Assert.Equal("203.0.113.1", item.IpAddress);
         Assert.Equal(2, probe.Probed.Count);
         Assert.Equal(2, progress.Items.Count);
         Assert.Contains(progress.Items, item => item.FoundDevice is not null);

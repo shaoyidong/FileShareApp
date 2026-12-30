@@ -92,8 +92,8 @@ internal static class HistoryCommand
     {
         Id = entity.Id,
         Direction = entity.Direction == TransferDirection.Send ? "send" : "receive",
-        PeerId = entity.PeerId ?? entity.SenderId,
-        PeerName = entity.PeerName ?? entity.SenderDeviceName,
+        PeerId = entity.PeerId,
+        PeerName = entity.PeerName,
         FileName = entity.FileName,
         FileSize = entity.FileSize,
         Status = entity.Status.ToString().ToLowerInvariant(),

@@ -1,6 +1,8 @@
-using FileShare.Core.Models;
 using System;
 using System.Globalization;
+using Avalonia.Media;
+using FileShare.Core.Models;
+using FileShare.Presentation.Models;
 
 namespace FileShare.Desktop.Converters
 {
@@ -8,23 +10,25 @@ namespace FileShare.Desktop.Converters
     {
         public static TransferDirectionToColorConverter Instance { get; } = new TransferDirectionToColorConverter();
 
+        private static readonly IBrush SendBrush = Create(TransferPalette.Send);
+        private static readonly IBrush ReceiveBrush = Create(TransferPalette.Receive);
+        private static readonly IBrush UnknownBrush = Create(TransferPalette.Unknown);
+
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            if (value is TransferDirection direction)
+            return value is TransferDirection direction ? direction switch
             {
-                return direction switch
-                {
-                    TransferDirection.Send => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#449c12")),
-                    TransferDirection.Receive => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#3498db")),
-                    _ => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7f8c8d"))
-                };
-            }
-            return new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#7f8c8d"));
+                TransferDirection.Send => SendBrush,
+                TransferDirection.Receive => ReceiveBrush,
+                _ => UnknownBrush
+            } : UnknownBrush;
         }
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             throw new NotSupportedException();
         }
+
+        private static SolidColorBrush Create(RgbColor color) => new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
     }
 }

@@ -59,14 +59,12 @@ public class DatabaseService : IDatabaseService
             
             CREATE TABLE IF NOT EXISTS ReceiveHistory (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                SenderId TEXT NOT NULL,
-                SenderDeviceName TEXT,
                 FileName TEXT NOT NULL,
                 FileSize INTEGER NOT NULL,
                 SavePath TEXT NOT NULL,
                 CreatedAt DATETIME NOT NULL,
                 Direction INTEGER NOT NULL DEFAULT 0,
-                PeerId TEXT,
+                PeerId TEXT NOT NULL,
                 PeerName TEXT,
                 FilePath TEXT,
                 Status INTEGER NOT NULL DEFAULT 2,
@@ -76,7 +74,7 @@ public class DatabaseService : IDatabaseService
         
         connection.Execute(createTableSql);
 
-        // 老版本数据库没有 Direction / PeerId / PeerName 列，这里做一次幂等迁移
+        // 老版本数据库缺少的列按需补齐；随后重建仍带旧列名的表并删除它们。
         EnsureColumn(connection, "ReceiveHistory", "Direction", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn(connection, "ReceiveHistory", "PeerId", "TEXT");
         EnsureColumn(connection, "ReceiveHistory", "PeerName", "TEXT");
@@ -85,6 +83,80 @@ public class DatabaseService : IDatabaseService
         EnsureColumn(connection, "ReceiveHistory", "ErrorMessage", "TEXT");
         // 文本消息记录：完整内容直接入库（不落盘），旧库自动补列
         EnsureColumn(connection, "ReceiveHistory", "Message", "TEXT");
+
+        RemoveLegacyPeerColumns(connection);
+    }
+
+    /// <summary>
+    /// 旧版表使用 SenderId / SenderDeviceName 作为对端字段。这里把数据合并到
+    /// PeerId / PeerName 后重建表，彻底删除两个历史遗留列（SQLite 旧版本也能执行）。
+    /// </summary>
+    private void RemoveLegacyPeerColumns(SqliteConnection connection)
+    {
+        var columns = GetColumnNames(connection, "ReceiveHistory");
+        var hasSenderId = columns.Contains("SenderId");
+        var hasSenderName = columns.Contains("SenderDeviceName");
+        if (!hasSenderId && !hasSenderName)
+        {
+            return;
+        }
+
+        var peerIdExpr = hasSenderId
+            ? "COALESCE(NULLIF(TRIM(PeerId), ''), NULLIF(TRIM(SenderId), ''), '')"
+            : "COALESCE(NULLIF(TRIM(PeerId), ''), '')";
+        var peerNameExpr = hasSenderName
+            ? "COALESCE(NULLIF(TRIM(PeerName), ''), NULLIF(TRIM(SenderDeviceName), ''), NULL)"
+            : "NULLIF(TRIM(PeerName), '')";
+
+        using var transaction = connection.BeginTransaction();
+        try
+        {
+            connection.Execute(@"
+                CREATE TABLE ReceiveHistory_Migrated (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    FileName TEXT NOT NULL,
+                    FileSize INTEGER NOT NULL,
+                    SavePath TEXT NOT NULL,
+                    CreatedAt DATETIME NOT NULL,
+                    Direction INTEGER NOT NULL DEFAULT 0,
+                    PeerId TEXT NOT NULL,
+                    PeerName TEXT,
+                    FilePath TEXT,
+                    Status INTEGER NOT NULL DEFAULT 2,
+                    ErrorMessage TEXT,
+                    Message TEXT
+                );", transaction: transaction);
+            connection.Execute($@"
+                INSERT INTO ReceiveHistory_Migrated
+                    (Id, FileName, FileSize, SavePath, CreatedAt, Direction, PeerId, PeerName, FilePath, Status, ErrorMessage, Message)
+                SELECT
+                    Id, FileName, FileSize, SavePath, CreatedAt, Direction,
+                    {peerIdExpr},
+                    {peerNameExpr},
+                    FilePath, Status, ErrorMessage, Message
+                FROM ReceiveHistory;", transaction: transaction);
+            connection.Execute("DROP TABLE ReceiveHistory;", transaction: transaction);
+            connection.Execute("ALTER TABLE ReceiveHistory_Migrated RENAME TO ReceiveHistory;", transaction: transaction);
+            transaction.Commit();
+            _logger.LogInformation("已迁移 ReceiveHistory 表结构并删除旧的 SenderId / SenderDeviceName 列");
+        }
+        catch (Exception ex)
+        {
+            transaction.Rollback();
+            _logger.LogError(ex, "迁移 ReceiveHistory 表结构失败");
+            throw;
+        }
+    }
+
+    private static HashSet<string> GetColumnNames(SqliteConnection connection, string table)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var info in connection.Query<TableColumnInfo>($"PRAGMA table_info({table});"))
+        {
+            columns.Add(info.Name);
+        }
+
+        return columns;
     }
 
     /// <summary>
@@ -159,10 +231,8 @@ public class DatabaseService : IDatabaseService
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
         
-        const string insertSql = @"INSERT INTO ReceiveHistory (SenderId, SenderDeviceName, FileName, FileSize, SavePath, CreatedAt, Direction, PeerId, PeerName, FilePath, Status, ErrorMessage, Message)
-                                   VALUES (@SenderId, @SenderDeviceName, @FileName, @FileSize, @SavePath, @CreatedAt, @Direction, @PeerId, @PeerName, @FilePath, @Status, @ErrorMessage, @Message);";
-        receiveHistory.PeerId ??= receiveHistory.SenderId;
-        receiveHistory.PeerName ??= receiveHistory.SenderDeviceName;
+        const string insertSql = @"INSERT INTO ReceiveHistory (FileName, FileSize, SavePath, CreatedAt, Direction, PeerId, PeerName, FilePath, Status, ErrorMessage, Message)
+                                   VALUES (@FileName, @FileSize, @SavePath, @CreatedAt, @Direction, @PeerId, @PeerName, @FilePath, @Status, @ErrorMessage, @Message);";
         var result = await connection.ExecuteAsync(insertSql, receiveHistory);
         
         return result > 0;

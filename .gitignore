@@ -371,3 +371,8 @@ FodyWeavers.xsd
 /.build
 /.workbuddy/memory
 /.zcode/plans
+/FileShare.Desktop.MewUI/screenshots
+/tools/peer-test/data
+/tools/peer-test/received
+/compare_screenshots
+/tools/peer-test

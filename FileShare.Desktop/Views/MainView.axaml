@@ -7,7 +7,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:fonts="using:FileShare.Presentation"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:pres="using:FileShare.Presentation"
+    xmlns:pres="using:FileShare.Presentation.ViewModels"
     xmlns:vm="using:FileShare.Desktop.ViewModels"
     d:DesignHeight="600"
     d:DesignWidth="960"
@@ -38,7 +38,7 @@
                     <TextBlock Classes="label" Text="{loc:Tr 'IP 直连'}" />
                     <TextBox
                         Width="170"
-                        Watermark="192.168.1.20:5237"
+                        Watermark="192.168.1.20:5330"
                         Text="{Binding DeviceList.ManualAddress}" />
                     <Button
                         MinWidth="56"
@@ -200,26 +200,6 @@
                             Content="{loc:Tr '发送剪贴板'}"
                             IsEnabled="{Binding DeviceList.IsDeviceSelected}"
                             ToolTip.Tip="{loc:Tr '发送系统剪贴板内容：优先文件，其次截图（转为 PNG），最后是文本消息'}" />
-                        <Grid ColumnDefinitions="*,6,*,6,*" IsVisible="{Binding Sender.IsSending}">
-                            <Button
-                                Grid.Column="0"
-                                HorizontalContentAlignment="Center"
-                                Command="{Binding Sender.PauseSendCommand}"
-                                Content="{loc:Tr '暂停'}"
-                                IsEnabled="{Binding !Sender.IsSendPaused}"
-                                ToolTip.Tip="{loc:Tr '当前文件传完后暂停'}" />
-                            <Button
-                                Grid.Column="2"
-                                HorizontalContentAlignment="Center"
-                                Command="{Binding Sender.ResumeSendCommand}"
-                                Content="{loc:Tr '继续'}"
-                                IsEnabled="{Binding Sender.IsSendPaused}" />
-                            <Button
-                                Grid.Column="4"
-                                HorizontalContentAlignment="Center"
-                                Command="{Binding Sender.CancelSendCommand}"
-                                Content="{loc:Tr '取消'}" />
-                        </Grid>
                         <TextBlock
                             Classes="muted"
                             Text="{Binding LocalDeviceSummary}"
@@ -233,73 +213,13 @@
             </Border>
 
             <Border Grid.Column="1" Padding="8" Classes="panel">
-                <Grid RowDefinitions="Auto,Auto,*">
+                <Grid RowDefinitions="Auto,*">
                     <Grid ColumnDefinitions="Auto,*">
                         <TextBlock Classes="h1" Text="{loc:Tr '传输任务'}" />
                     </Grid>
 
-                    <!--  待发送队列（可重排）  -->
-                    <Border
-                        Grid.Row="1"
-                        Margin="0,6,0,0"
-                        Padding="8"
-                        Classes="card"
-                        IsVisible="{Binding Sender.HasQueue}">
-                        <Grid RowDefinitions="Auto,Auto">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="h1" Text="{loc:Tr '待发送队列'}" />
-                                <TextBlock
-                                    Grid.Column="1"
-                                    Classes="muted"
-                                    Text="{Binding Sender.QueueCountText}" />
-                            </Grid>
-                            <ScrollViewer Grid.Row="1" MaxHeight="120" Margin="0,4,0,0">
-                                <ItemsControl ItemsSource="{Binding Sender.Items}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:SendQueueItemViewModel">
-                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,1">
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    Text="{Binding DisplayName}"
-                                                    TextTrimming="CharacterEllipsis" />
-                                                <TextBlock
-                                                    Grid.Column="0"
-                                                    Margin="0,0,60,0"
-                                                    HorizontalAlignment="Right"
-                                                    VerticalAlignment="Center"
-                                                    Classes="muted"
-                                                    Text="{Binding SizeText}" />
-                                                <Button
-                                                    Grid.Column="1"
-                                                    Classes="icon"
-                                                    Command="{Binding $parent[UserControl].DataContext.Sender.MoveQueueUpCommand}"
-                                                    CommandParameter="{Binding}"
-                                                    Content="↑"
-                                                    ToolTip.Tip="{loc:Tr '上移'}" />
-                                                <Button
-                                                    Grid.Column="2"
-                                                    Classes="icon"
-                                                    Command="{Binding $parent[UserControl].DataContext.Sender.MoveQueueDownCommand}"
-                                                    CommandParameter="{Binding}"
-                                                    Content="↓"
-                                                    ToolTip.Tip="{loc:Tr '下移'}" />
-                                                <Button
-                                                    Grid.Column="3"
-                                                    Classes="danger"
-                                                    Command="{Binding $parent[UserControl].DataContext.Sender.RemoveQueueItemCommand}"
-                                                    CommandParameter="{Binding}"
-                                                    Content="✕"
-                                                    ToolTip.Tip="{loc:Tr '从队列移除'}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </Grid>
-                    </Border>
-
                     <ScrollViewer
-                        Grid.Row="2"
+                        Grid.Row="1"
                         Margin="0,6,0,0"
                         HorizontalScrollBarVisibility="Disabled"
                         VerticalScrollBarVisibility="Auto">

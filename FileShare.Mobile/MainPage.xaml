@@ -6,7 +6,7 @@
     xmlns:f="clr-namespace:FileShare.Presentation;assembly=FileShare.Presentation"
     xmlns:loc="clr-namespace:FileShare.Mobile.Localization"
     xmlns:models="clr-namespace:FileShare.Core.Models;assembly=FileShare.Core"
-    xmlns:pres="clr-namespace:FileShare.Presentation;assembly=FileShare.Presentation"
+    xmlns:pres="clr-namespace:FileShare.Presentation.ViewModels;assembly=FileShare.Presentation"
     xmlns:vm="clr-namespace:FileShare.Mobile.ViewModels"
     x:DataType="vm:MainPageViewModel"
     Shell.NavBarIsVisible="False"
@@ -187,7 +187,7 @@
                         IsVisible="{Binding DeviceList.HasDevices}"
                         Spacing="10">
                         <BindableLayout.ItemTemplate>
-                            <DataTemplate x:DataType="models:DeviceInfo">
+                            <DataTemplate x:DataType="vm:DeviceItemViewModel">
                                 <Border
                                     Padding="14"
                                     BackgroundColor="{AppThemeBinding Light={StaticResource CardBackgroundLight}, Dark={StaticResource CardBackgroundDark}}"
@@ -211,7 +211,7 @@
                                                 FontFamily="{x:Static f:FluentUI.FontFamily}"
                                                 FontSize="20"
                                                 HorizontalOptions="Center"
-                                                Text="{Binding DeviceType, Converter={StaticResource DeviceTypeToGlyph}}"
+                                                Text="{Binding DeviceTypeGlyph}"
                                                 TextColor="White"
                                                 VerticalOptions="Center" />
                                         </Border>
@@ -236,7 +236,7 @@
                                         <Label
                                             Grid.Column="2"
                                             FontSize="12"
-                                            Text="{Binding DeviceType, Converter={StaticResource DeviceTypeToText}}"
+                                            Text="{Binding DeviceTypeText}"
                                             TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                                             VerticalOptions="Center" />
                                         <Image
@@ -406,7 +406,7 @@
                                 <Label
                                     Grid.Column="1"
                                     FontSize="12"
-                                    Text="{loc:Tr 手动 IP}"
+                                    Text="{loc:Tr IP 直连}"
                                     TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
                                     VerticalOptions="Center" />
                             </Grid>
@@ -415,7 +415,7 @@
                                 <Entry
                                     ClearButtonVisibility="WhileEditing"
                                     FontSize="14"
-                                    Placeholder="{loc:Tr 192.168.1.20 或 IP:端口}"
+                                    Placeholder="192.168.1.20:5330"
                                     ReturnCommand="{Binding DeviceList.ConnectByAddressCommand}"
                                     ReturnType="Go"
                                     Text="{Binding DeviceList.ManualAddress}" />

@@ -2,6 +2,7 @@
 using Android.Content;
 using Android.Provider;
 using FileShare.Core.Common;
+using FileShare.Mobile.Platforms.Android;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Storage;
 using Serilog;
@@ -145,8 +146,10 @@ internal static class ExternalShareIntentHandler
                         continue;
                     }
 
-                    var size = new FileInfo(localPath).Length;
-                    files.Add(new PendingShareFile(localPath, displayName, size));
+                    var displayedSize = new FileInfo(localPath).Length;
+                    // content:// 分享源已被复制到 cache/incoming/<guid>/；登记原 URI 的公共路径供发送历史展示
+                    AndroidPickedFileOrigins.RememberPickedFile(localPath, AndroidPickedFileOrigins.ResolvePublicPath(uri));
+                    files.Add(new PendingShareFile(localPath, displayName, displayedSize));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Java.IO.IOException
                                            or Java.Lang.SecurityException or Java.Lang.IllegalArgumentException

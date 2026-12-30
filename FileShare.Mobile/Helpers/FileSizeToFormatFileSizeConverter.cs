@@ -1,8 +1,7 @@
-using FileShare.Core.Models;
+using FileShare.Presentation;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
+using FileShare.Presentation.Helpers;
 
 namespace FileShare.Mobile.Helpers
 {
@@ -14,7 +13,7 @@ namespace FileShare.Mobile.Helpers
         {
             if (value is long fileSize)
             {
-                return FormatFileSize(fileSize);
+                return FileSizeFormatter.Format(fileSize);
             }
             return -1;
         }
@@ -22,21 +21,6 @@ namespace FileShare.Mobile.Helpers
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             throw new NotSupportedException();
-        }
-
-        private string FormatFileSize(long size)
-        {
-            string[] suffixes = { "B", "KB", "MB", "GB", "TB" };
-            int index = 0;
-            double sizeDouble = size;
-
-            while (sizeDouble >= 1024 && index < suffixes.Length - 1)
-            {
-                sizeDouble /= 1024;
-                index++;
-            }
-
-            return $"{sizeDouble:F1}{suffixes[index]}";
         }
     }
 }

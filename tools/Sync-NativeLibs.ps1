@@ -27,6 +27,11 @@
 .PARAMETER Strict
     存在差异且未指定 -Sync 时以退出码 1 结束（默认不失败，避免影响正常发布）。
 
+.PARAMETER DetectExtra
+    发布目录（仅适用于 AOT / 单文件产物目录：目录里的 .dll/.so/.dylib 都是原生库）里出现了
+    NativeDir 中还没有的同名原生库时，也作为差异报出来（-Sync 时自动拷进 NativeDir）。
+    用于捕获「新依赖带来了新的原生库」这种只能从发布产物一侧看到的漂移。
+
 .EXAMPLE
     .\Sync-NativeLibs.ps1 -Rid win-x64 `
         -PublishDir ..\FileShare.Desktop\bin\Release\net10.0\publish\win-x64 `
@@ -38,7 +43,8 @@ param(
     [Parameter(Mandatory = $true)][string]$PublishDir,
     [Parameter(Mandatory = $true)][string]$NativeDir,
     [switch]$Sync,
-    [switch]$Strict
+    [switch]$Strict,
+    [switch]$DetectExtra
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,6 +59,24 @@ function Resolve-FullPath([string]$Path) {
         return [System.IO.Path]::GetFullPath($Path)
     }
     return [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $Path))
+}
+
+# 直接用 .NET 计算 SHA256：不依赖 Get-FileHash 命令（MSBuild 调 powershell.exe 时
+# 某些环境的 PSModulePath 会让 Microsoft.PowerShell.Utility 模块加载失败）
+function Get-Sha256Hex([string]$Path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '')
+        }
+        finally {
+            $stream.Dispose()
+        }
+    }
+    finally {
+        $sha.Dispose()
+    }
 }
 
 $PublishDir = Resolve-FullPath $PublishDir
@@ -79,9 +103,11 @@ $missing = @()
 $nativeExtensions = @('.dll', '.so', '.dylib')
 $skipSuffixes = @('.bak', '.old', '.orig', '.tmp', '.pdb')
 
+$knownNames = @{}
 foreach ($file in (Get-ChildItem -LiteralPath $NativeDir -File)) {
     if ($nativeExtensions -notcontains $file.Extension.ToLowerInvariant()) { continue }
     if ($skipSuffixes | Where-Object { $file.Name.ToLowerInvariant().EndsWith($_) }) { continue }
+    $knownNames[$file.Name.ToLowerInvariant()] = $true
 
     $published = Join-Path $PublishDir $file.Name
     if (-not (Test-Path -LiteralPath $published)) {
@@ -89,8 +115,8 @@ foreach ($file in (Get-ChildItem -LiteralPath $NativeDir -File)) {
         continue
     }
 
-    $nativeHash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
-    $publishHash = (Get-FileHash -LiteralPath $published -Algorithm SHA256).Hash
+    $nativeHash = Get-Sha256Hex $file.FullName
+    $publishHash = Get-Sha256Hex $published
 
     if ($nativeHash -eq $publishHash) {
         $same++
@@ -98,11 +124,31 @@ foreach ($file in (Get-ChildItem -LiteralPath $NativeDir -File)) {
     }
 
     $drift += [pscustomobject]@{
+        Kind          = 'Diff'
         Name          = $file.Name
         NativeBytes   = $file.Length
         PublishBytes  = (Get-Item -LiteralPath $published).Length
         Source        = $published
         Destination   = $file.FullName
+    }
+}
+
+# 反向检查：发布目录里出现了 NativeDir 还没有的原生库（新依赖带来的新库）。
+# 只应在 AOT/单文件发布产物上启用，因为此时发布目录里的 .dll/.so/.dylib 都是原生库。
+if ($DetectExtra) {
+    foreach ($file in (Get-ChildItem -LiteralPath $PublishDir -File)) {
+        if ($nativeExtensions -notcontains $file.Extension.ToLowerInvariant()) { continue }
+        if ($skipSuffixes | Where-Object { $file.Name.ToLowerInvariant().EndsWith($_) }) { continue }
+        if ($knownNames.ContainsKey($file.Name.ToLowerInvariant())) { continue }
+
+        $drift += [pscustomobject]@{
+            Kind          = 'New'
+            Name          = $file.Name
+            NativeBytes   = 0
+            PublishBytes  = $file.Length
+            Source        = $file.FullName
+            Destination   = (Join-Path $NativeDir $file.Name)
+        }
     }
 }
 
@@ -116,8 +162,14 @@ if ($drift.Count -eq 0) {
 }
 
 foreach ($item in $drift) {
-    Write-Line ("  DIFF {0}  native={1} bytes  publish={2} bytes" -f `
-        $item.Name, $item.NativeBytes, $item.PublishBytes)
+    if ($item.Kind -eq 'New') {
+        Write-Line ("  NEW  {0}  publish={1} bytes  (not in native dir)" -f `
+            $item.Name, $item.PublishBytes)
+    }
+    else {
+        Write-Line ("  DIFF {0}  native={1} bytes  publish={2} bytes" -f `
+            $item.Name, $item.NativeBytes, $item.PublishBytes)
+    }
 }
 
 if ($Sync) {

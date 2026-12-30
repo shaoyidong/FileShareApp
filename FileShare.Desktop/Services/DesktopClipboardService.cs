@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using FileShare.Presentation.Services;
 
 namespace FileShare.Desktop.Services;
 
@@ -32,9 +33,9 @@ public sealed class DesktopClipboardService : IClipboardService
         _logger = logger ?? NullLogger<DesktopClipboardService>.Instance;
     }
 
-    public async Task<bool> SetTextAsync(string text, Visual? visual = null)
+    public async Task<bool> SetTextAsync(string text)
     {
-        var clipboard = ResolveClipboard(visual);
+        var clipboard = ResolveClipboard();
         if (clipboard is null)
         {
             return false;
@@ -44,9 +45,9 @@ public sealed class DesktopClipboardService : IClipboardService
         return true;
     }
 
-    public async Task<ClipboardContent?> ReadAsync(Visual? visual = null)
+    public async Task<ClipboardContent?> ReadAsync()
     {
-        var clipboard = ResolveClipboard(visual);
+        var clipboard = ResolveClipboard();
         if (clipboard is null)
         {
             return null;
@@ -70,13 +71,8 @@ public sealed class DesktopClipboardService : IClipboardService
             : new ClipboardContent(ClipboardContentKind.Text, Array.Empty<string>(), text, null);
     }
 
-    private IClipboard? ResolveClipboard(Visual? visual)
+    private IClipboard? ResolveClipboard()
     {
-        if (visual is not null)
-        {
-            return TopLevel.GetTopLevel(visual)?.Clipboard ?? _appLifetime.MainWindow?.Clipboard;
-        }
-
         // VM 命令没有 Visual：优先取当前活动窗口（可能是消息弹窗宿主），否则回退主窗口
         var activeWindow = _appLifetime.Windows.FirstOrDefault(window => window.IsActive);
         return activeWindow?.Clipboard ?? _appLifetime.MainWindow?.Clipboard;

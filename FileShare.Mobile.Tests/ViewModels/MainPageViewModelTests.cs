@@ -1,3 +1,4 @@
+using FileShare.Presentation.Services;
 using Moq;
 using Xunit;
 using FileShare.Mobile.ViewModels;
@@ -8,40 +9,43 @@ using FileShare.Mobile.Services;
 using Microsoft.Maui.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using FileShare.Presentation.ViewModels;
+using FileShare.Presentation.Helpers;
 
 namespace FileShare.Mobile.Tests.ViewModels
 {
-    public class MainPageViewModelTests : IDisposable
+    public partial class MainPageViewModelTests : IDisposable
     {
         private readonly SynchronizationContext? _previousContext;
+        private readonly UiThreadDispatcher _uiDispatcher;
         private readonly Mock<IFileShareServiceManager> _mockServiceManager;
         private readonly Mock<IAlertService> _mockAlertService;
         private readonly Mock<IFileTransferForegroundService> _mockForegroundService;
-        private readonly Mock<IPickerService> _mockFilePickerService;
+        private readonly Mock<IMobilePickerService> _mockFilePickerService;
         private readonly Mock<IAppManagementService> _mockAppManagementService;
         private readonly Mock<IAppSettingsService> _mockSettingsService;
-        private readonly Mock<IPermissionService> _mockPermissionService;
         private readonly ExternalShareCoordinator _shareCoordinator;
         private readonly MainPageViewModel _viewModel;
 
         public MainPageViewModelTests()
         {
-            // 使用同步执行的 SynchronizationContext：RunOnUiThread 内联执行，
+            // 使用同步执行的 SynchronizationContext：UiThreadDispatcher 内联执行，
             // 测试无需 Thread.Sleep / 固定延迟等待 UI 投递。
             _previousContext = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
+            _uiDispatcher = new UiThreadDispatcher(SynchronizationContext.Current!);
 
             _mockServiceManager = new Mock<IFileShareServiceManager>();
             _mockAlertService = new Mock<IAlertService>();
             _mockForegroundService = new Mock<IFileTransferForegroundService>();
-            _mockFilePickerService = new Mock<IPickerService>();
+            _mockFilePickerService = new Mock<IMobilePickerService>();
             _mockAppManagementService = new Mock<IAppManagementService>();
             _mockSettingsService = new Mock<IAppSettingsService>();
             _mockSettingsService.SetupGet(s => s.Current).Returns(new AppSettings());
-            _mockPermissionService = new Mock<IPermissionService>();
             _shareCoordinator = new ExternalShareCoordinator();
 
             _mockServiceManager.Setup(m => m.GetLocalDeviceInfo())
@@ -70,13 +74,14 @@ namespace FileShare.Mobile.Tests.ViewModels
                 _mockSettingsService.Object,
                 _mockAppManagementService.Object,
                 NullLoggerFactory.Instance,
-                permissionService: _mockPermissionService.Object,
+                _uiDispatcher,
                 shareCoordinator: _shareCoordinator);
         }
 
         public void Dispose()
         {
             SynchronizationContext.SetSynchronizationContext(_previousContext);
+            GC.SuppressFinalize(this);
         }
 
         [Fact]
@@ -87,7 +92,8 @@ namespace FileShare.Mobile.Tests.ViewModels
             Assert.NotNull(_viewModel.TransferList.SentTransferTasks);
             Assert.NotNull(_viewModel.TransferList.ReceivedTransferTasks);
             Assert.NotNull(_viewModel.DeviceList.RefreshDevicesCommand);
-            Assert.NotNull(_viewModel.Sender.SendFileCommand);
+            Assert.NotNull(_viewModel.Sender.SendFilesCommand);
+            Assert.NotNull(_viewModel.Sender.SendClipboardCommand);
             Assert.Equal("准备就绪", _viewModel.StatusMessage);
             Assert.False(_viewModel.DeviceList.IsScanning);
         }
@@ -99,25 +105,20 @@ namespace FileShare.Mobile.Tests.ViewModels
 
             _viewModel.DeviceList.RefreshDevicesCommand.Execute(null);
 
-            await WaitUntilAsync(() => _viewModel.StatusMessage == "扫描完成");
+            await WaitUntilAsync(() => _viewModel.StatusMessage.Contains("扫描完成"));
             Assert.NotEqual(initialStatus, _viewModel.StatusMessage);
             _mockServiceManager.Verify(m => m.RefreshDevicesAsync(), Times.Once);
         }
 
         [Fact]
-        public async Task SendFileAsync_No_Device_Selected_Shows_Error_Message()
+        public async Task SendMultipleFilesCommand_No_Device_Selected_Shows_Error_Message()
         {
-            var toastShown = false;
-            _mockAlertService
-                .Setup(a => a.DisplayToastAsync("请先选择目标设备", It.IsAny<double>()))
-                .Callback(() => toastShown = true)
-                .Returns(Task.CompletedTask);
             _viewModel.DeviceList.SelectedDevice = null;
 
-            _viewModel.Sender.SendFileCommand.Execute(null);
+            await _viewModel.Sender.SendMultipleFilesCommand.ExecuteAsync(null);
 
-            await WaitUntilAsync(() => toastShown);
-            _mockAlertService.Verify(a => a.DisplayToastAsync("请先选择目标设备", It.IsAny<double>()), Times.Once);
+            Assert.Equal("请先选择目标设备", _viewModel.StatusMessage);
+            _mockFilePickerService.Verify(f => f.OpenFilePickerAsync(It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
         }
 
         [Fact]
@@ -154,10 +155,10 @@ namespace FileShare.Mobile.Tests.ViewModels
 
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, transferInfo);
 
-            Assert.Single(_viewModel.TransferList.TransferTasks);
+            var item = Assert.Single(_viewModel.TransferList.TransferTasks);
             Assert.Single(_viewModel.TransferList.SentTransferTasks);
             Assert.Empty(_viewModel.TransferList.ReceivedTransferTasks);
-            Assert.Equal("test-transfer-1", _viewModel.TransferList.TransferTasks[0].TransferId);
+            Assert.Equal("test-transfer-1", item.TransferId);
         }
 
         [Fact]
@@ -188,8 +189,8 @@ namespace FileShare.Mobile.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferRequestSendAndReceive += null, initialTransferInfo);
             _mockServiceManager.Raise(m => m.OnTransferProgressUpdated += null, updatedTransferInfo);
 
-            Assert.Single(_viewModel.TransferList.TransferTasks);
-            var transferTask = _viewModel.TransferList.TransferTasks[0];
+            var item = Assert.Single(_viewModel.TransferList.TransferTasks);
+            var transferTask = item;
             Assert.Equal(TransferStatus.Transferring, transferTask.Status);
             Assert.Equal(512, transferTask.TransferredSize);
             Assert.Equal(50, transferTask.ProgressPercentage);
@@ -225,8 +226,8 @@ namespace FileShare.Mobile.Tests.ViewModels
             _mockServiceManager.Raise(m => m.OnTransferCompleted += null, completedTransferInfo, (string?)null);
 #pragma warning restore CS8625
 
-            Assert.Single(_viewModel.TransferList.TransferTasks);
-            var transferTask = _viewModel.TransferList.TransferTasks[0];
+            var item = Assert.Single(_viewModel.TransferList.TransferTasks);
+            var transferTask = item;
             Assert.Equal(TransferStatus.Completed, transferTask.Status);
             Assert.Equal(1024, transferTask.TransferredSize);
             Assert.Equal(100, transferTask.ProgressPercentage);
@@ -280,7 +281,12 @@ namespace FileShare.Mobile.Tests.ViewModels
             _viewModel.TransferList.TransferTasks.Add(transferViewModel);
             _viewModel.TransferList.SentTransferTasks.Add(transferViewModel);
 
-            _mockAlertService.Setup(a => a.DisplayAlertAsync("确认移除", "正在传输中，确定要移除吗？", "确定", "取消"))
+            _mockAlertService.Setup(a => a.ShowConfirmationAsync(
+                    "确认移除",
+                    "正在传输中，确定要移除吗？",
+                    MessageBoxIcon.Question,
+                    null,
+                    null))
                 .ReturnsAsync(true);
 
             _viewModel.TransferList.RemoveTransferCommand.Execute(transferViewModel);
@@ -333,7 +339,7 @@ namespace FileShare.Mobile.Tests.ViewModels
         }
 
         [Fact]
-        public async Task SendFileCommand_With_Device_Selected_Sends_File()
+        public async Task SendMultipleFilesAsync_With_Device_Selected_Sends_With_Configured_Parallelism()
         {
             var selectedDevice = new Core.Models.DeviceInfo
             {
@@ -344,83 +350,57 @@ namespace FileShare.Mobile.Tests.ViewModels
                 IpAddress = "192.168.1.100"
             };
             _viewModel.DeviceList.SelectedDevice = selectedDevice;
+            _mockSettingsService.SetupGet(s => s.Current).Returns(new AppSettings { ParallelTransfers = 3 });
 
-            var filePath = "C:\\test\\file.txt";
-            var fileResult = new FileResult(filePath);
-            _mockFilePickerService.Setup(f => f.PickFileAsync(It.Is<PickOptions>(opt =>
-                opt.PickerTitle == "选择要发送的文件")))
-                .ReturnsAsync(fileResult);
+            var tempDir = Path.Combine(Path.GetTempPath(), $"fs-mobile-queue-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+            var fileA = Path.Combine(tempDir, "a.txt");
+            var fileB = Path.Combine(tempDir, "b.txt");
+            await File.WriteAllTextAsync(fileA, "a", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(fileB, "b", TestContext.Current.CancellationToken);
 
-            var sent = false;
-            _mockServiceManager.Setup(m => m.SendFileAsync(filePath, selectedDevice))
-                .Callback(() => sent = true)
-                .ReturnsAsync(true);
-
-            _viewModel.Sender.SendFileCommand.Execute(null);
-
-            await WaitUntilAsync(() => sent);
-            _mockForegroundService.Verify(f => f.StartServiceAsync(), Times.Once);
-            _mockFilePickerService.Verify(f => f.PickFileAsync(It.Is<PickOptions>(opt =>
-                opt.PickerTitle == "选择要发送的文件")), Times.Once);
-            _mockServiceManager.Verify(m => m.SendFileAsync(filePath, selectedDevice), Times.Once);
-        }
-
-        [Fact]
-        public async Task SendFileCommand_With_Device_Selected_But_No_File_Selected()
-        {
-            var selectedDevice = new Core.Models.DeviceInfo
+            try
             {
-                DeviceId = "remote-device-1",
-                DeviceName = "Remote Device",
-                DeviceType = Core.Models.DeviceType.Mobile,
-                Port = 5237,
-                IpAddress = "192.168.1.100"
-            };
-            _viewModel.DeviceList.SelectedDevice = selectedDevice;
+                _mockFilePickerService
+                    .Setup(f => f.OpenFilePickerAsync("选择要发送的文件（可多选）", true))
+                    .ReturnsAsync(new[] { fileA, fileB });
 
-            _mockFilePickerService.Setup(f => f.PickFileAsync(It.Is<PickOptions>(opt =>
-                opt.PickerTitle == "选择要发送的文件")))
-                .ReturnsAsync((FileResult?)null);
+                List<string>? sentPaths = null;
+                var parallelism = 0;
+                _mockServiceManager
+                    .Setup(m => m.SendFilesAsync(
+                        It.IsAny<IReadOnlyList<string>>(),
+                        selectedDevice,
+                        It.IsAny<IProgress<FileSendProgress>?>(),
+                        It.IsAny<int>(),
+                        It.IsAny<CancellationToken>()))
+                    .Callback<IReadOnlyList<string>, FileShare.Core.Models.DeviceInfo, IProgress<FileSendProgress>?, int, CancellationToken>(
+                        (paths, _, _, value, _) =>
+                        {
+                            sentPaths = new List<string>(paths);
+                            parallelism = value;
+                        })
+                    .ReturnsAsync(true);
 
-            var stopped = false;
-            _mockForegroundService.Setup(f => f.StopService())
-                .Callback(() => stopped = true);
+                await _viewModel.Sender.SendMultipleFilesCommand.ExecuteAsync(null);
 
-            _viewModel.Sender.SendFileCommand.Execute(null);
-
-            await WaitUntilAsync(() => stopped);
-            _mockForegroundService.Verify(f => f.StartServiceAsync(), Times.Once);
-            _mockFilePickerService.Verify(f => f.PickFileAsync(It.Is<PickOptions>(opt =>
-                opt.PickerTitle == "选择要发送的文件")), Times.Once);
-            _mockForegroundService.Verify(f => f.StopService(), Times.Once);
-        }
-
-        [Fact]
-        public async Task EnsureStorageAccessAsync_WhenPermissionGranted_DoesNotPrompt()
-        {
-            _mockPermissionService.SetupGet(p => p.SupportsAllFilesAccess).Returns(true);
-            _mockPermissionService.SetupGet(p => p.IsAllFilesAccessGranted).Returns(true);
-
-            await _viewModel.EnsureStorageAccessAsync();
-
-            _mockAlertService.Verify(
-                a => a.DisplayAlertAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
-                Times.Never);
-            _mockPermissionService.Verify(p => p.RequestAllFilesAccessAsync(), Times.Never);
-        }
-
-        [Fact]
-        public async Task EnsureStorageAccessAsync_WhenPlatformUnsupported_DoesNotPrompt()
-        {
-            _mockPermissionService.SetupGet(p => p.SupportsAllFilesAccess).Returns(false);
-            _mockPermissionService.SetupGet(p => p.IsAllFilesAccessGranted).Returns(false);
-
-            await _viewModel.EnsureStorageAccessAsync();
-
-            _mockAlertService.Verify(
-                a => a.DisplayAlertAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
-                Times.Never);
-            _mockPermissionService.Verify(p => p.RequestAllFilesAccessAsync(), Times.Never);
+                Assert.Equal(new[] { fileA, fileB }, sentPaths);
+                Assert.Equal(3, parallelism);
+                _mockServiceManager.Verify(
+                    m => m.SendFilesAsync(
+                        It.IsAny<IReadOnlyList<string>>(),
+                        selectedDevice,
+                        null,
+                        3,
+                        It.IsAny<CancellationToken>()),
+                    Times.Once);
+                _mockForegroundService.Verify(f => f.StartServiceAsync(), Times.Once);
+                _mockForegroundService.Verify(f => f.StopService(), Times.Once);
+            }
+            finally
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
         }
 
         [Fact]

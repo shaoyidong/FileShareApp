@@ -3,6 +3,7 @@ using FileShare.Core.Models;
 using FileShare.Presentation;
 using System;
 using System.Globalization;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Desktop.Converters
 {

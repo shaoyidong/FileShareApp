@@ -1,7 +1,7 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+using FileShare.Presentation.Services;
 using CommunityToolkit.Mvvm.Input;
 using FileShare.Core.Common;
-using FileShare.Core.Models.Entities;
+using FileShare.Core.Models;
 using FileShare.Core.Services;
 using FileShare.Mobile.Localization;
 using FileShare.Mobile.Services;
@@ -10,260 +10,123 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Storage;
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using FileShare.Presentation.Helpers;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Mobile.ViewModels;
 
-public partial class HistoryViewModel : ViewModelBase
+/// <summary>
+/// 移动端历史页：分页 / 续载 / 筛选 / 删除等逻辑复用 <see cref="HistoryViewModelBase"/>，
+/// 这里只保留下拉刷新、首屏加载圈、操作面板与 Android 文件打开等平台差异。
+/// 列表直接绑定基类的扁平 <see cref="HistoryViewModelBase.HistoryItems"/>，单列布局由页面 XAML 决定。
+/// </summary>
+public partial class HistoryViewModel : HistoryViewModelBase
 {
-    private readonly IFileShareServiceManager _serviceManager;
-    private readonly HistoryPager _historyPager;
     private readonly IAlertService _alertService;
     private readonly INavigation _navigation;
     private readonly IPermissionService _permissionService;
     private readonly ILogger<HistoryViewModel> _logger;
-    private bool _hasMore;
-    private bool _isBusy;
 
-    private ObservableCollection<HistoryItemViewModel> _receiveHistory;
-    public ObservableCollection<HistoryItemViewModel> ReceiveHistory
-    {
-        get { return _receiveHistory; }
-        set { SetProperty(ref _receiveHistory, value); }
-    }
-
-    private int _totalCount;
-    /// <summary>历史总条数（不是当前已加载条数）。</summary>
-    public int TotalCount
-    {
-        get => _totalCount;
-        private set
-        {
-            if (SetProperty(ref _totalCount, value))
-            {
-                OnPropertyChanged(nameof(TotalCountText));
-            }
-        }
-    }
-
-    /// <summary>历史条数文案（随界面语言变化）。</summary>
-    public string TotalCountText => L.F("共 {0} 条接收记录", TotalCount);
-
-    /// <summary>是否还有更多历史（滚动接近底部时续载）。</summary>
-    public bool HasMore
-    {
-        get => _hasMore;
-        private set => SetProperty(ref _hasMore, value);
-    }
-
-    // 初始即为加载中：历史页首次显示时先渲染加载圈（此时列表还是空的，布局很快），
-    // 再由页面在首帧之后触发查询，避免「列表布局耗时把加载圈吃掉」。
-    private bool _isLoading = true;
-    public bool IsLoading 
-    { 
-        get 
-        { 
-            return _isLoading; 
-        }
-        set
-        {
-            if (SetProperty(ref _isLoading, value))
-            {
-                OnPropertyChanged(nameof(ShowInitialLoading));
-                OnPropertyChanged(nameof(ShowHistoryContent));
-            }
-        }
-    }
-
-    private bool _isRefreshing;
-    /// <summary>下拉刷新状态（仅用于 RefreshView，和首次加载的加载圈区分开）。</summary>
-    public bool IsRefreshing
-    {
-        get => _isRefreshing;
-        set => SetProperty(ref _isRefreshing, value);
-    }
-
-    private bool _hasLoaded;
-    /// <summary>是否已完成首次加载（未完成时不显示「暂无历史记录」）。</summary>
-    public bool HasLoaded
-    {
-        get => _hasLoaded;
-        private set
-        {
-            if (SetProperty(ref _hasLoaded, value))
-            {
-                OnPropertyChanged(nameof(ShowInitialLoading));
-                OnPropertyChanged(nameof(ShowHistoryContent));
-            }
-        }
-    }
-
-    /// <summary>首次加载中：显示加载圈而不是空状态。</summary>
-    public bool ShowInitialLoading => IsLoading && !HasLoaded;
-
-    /// <summary>首次加载期间隐藏列表，避免加载圈和列表内容同时出现。</summary>
-    public bool ShowHistoryContent => !ShowInitialLoading;
-
-    public ICommand BackCommand { get; }
-    public ICommand RefreshCommand { get; }
-    public ICommand DeleteHistoryCommand { get; }
-    public ICommand OpenFileCommand { get; }
     public ICommand ShowFileInfoCommand { get; }
-    public ICommand DeleteSingleHistoryCommand { get; }
     public ICommand ShowOperationContextMenuCommand { get; }
-    public ICommand CopyMessageCommand { get; }
-    public ICommand LoadMoreCommand { get; }
 
-    public HistoryViewModel(IFileShareServiceManager serviceManager, IAlertService alertService, INavigation navigation,IPermissionService permissionService, ILoggerFactory loggerFactory)
+    public HistoryViewModel(
+        IFileShareServiceManager serviceManager,
+        IAlertService alertService,
+        INavigation navigation,
+        IPermissionService permissionService,
+        IClipboardService clipboardService,
+        ILoggerFactory loggerFactory)
+        : base(serviceManager, alertService, CreateGoBack(navigation), clipboardService, shellService: null, autoLoad: false)
     {
-        _serviceManager = serviceManager;
-        _historyPager = new HistoryPager(serviceManager);
-        _alertService = alertService;
-        _navigation = navigation;
-        _permissionService = permissionService;
+        _alertService = alertService ?? throw new ArgumentNullException(nameof(alertService));
+        _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
+        _permissionService = permissionService ?? throw new ArgumentNullException(nameof(permissionService));
         _logger = loggerFactory.CreateLogger<HistoryViewModel>();
-        _receiveHistory = new ObservableCollection<HistoryItemViewModel>();
 
-        BackCommand = new AsyncRelayCommand(Back);
-        RefreshCommand = new AsyncRelayCommand(async () => await LoadHistoryAsync());
-        DeleteHistoryCommand = new AsyncRelayCommand(async () => await DeleteHistoryAsync());
-        OpenFileCommand = new AsyncRelayCommand<HistoryItemViewModel>(OpenFile);
-        ShowFileInfoCommand = new AsyncRelayCommand<HistoryItemViewModel>(ShowFileInfo);
-        DeleteSingleHistoryCommand = new AsyncRelayCommand<HistoryItemViewModel>(async (history) => await DeleteSingleHistoryAsync(history));
-        ShowOperationContextMenuCommand = new AsyncRelayCommand<HistoryItemViewModel>(async (history) => await ShowOperationContextMenu(history));
-        CopyMessageCommand = new AsyncRelayCommand<HistoryItemViewModel>(async (history) => await CopyMessageAsync(history));
-        LoadMoreCommand = new RelayCommand(() => _ = LoadMoreAsync());
-        //_ = LoadHistoryAsync();
-    }
-
-    /// <summary>首屏：取第一页 + 总条数，重置游标。</summary>
-    public async Task LoadHistoryAsync()
-    {
-        if (_isBusy)
-        {
-            IsRefreshing = false;
-            return;
-        }
-
-        _isBusy = true;
+        // 初始即为加载中：历史页首次显示时先渲染加载圈（此时列表还是空的，布局很快），
+        // 再由页面在首帧之后触发查询，避免「列表布局耗时把加载圈吃掉」。
         IsLoading = true;
-        var isFirstLoad = !HasLoaded;
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        try
-        {
-            var items = await _historyPager.LoadFirstPageAsync(null);
-            TotalCount = _historyPager.TotalCount;
-            HasMore = _historyPager.HasMore;
 
-            // 一次性替换集合：逐条 Add 会产生 N 次集合变更通知，首次进入时明显卡顿
-            ReceiveHistory = new ObservableCollection<HistoryItemViewModel>(items);
-            _logger.LogInformation("加载历史记录成功，本页 {Count} 条，共 {Total} 条", items.Count, TotalCount);
-        }
-        catch (Exception ex)
-        {
-            await _alertService.DisplayToastAsync(L.F("加载历史记录失败: {0}", ex.Message));
-            _logger.LogError(ex, "加载历史记录失败");
-        }
-        finally
-        {
-            // 首次加载强制至少显示 400ms 加载圈：本地数据库很快时也能看到反馈，
-            // 避免“点进来只有空白页、圆圈完全不出现”。
-            if (isFirstLoad)
-            {
-                var remaining = 400 - (int)stopwatch.ElapsedMilliseconds;
-                if (remaining > 0)
-                {
-                    await Task.Delay(remaining);
-                }
-            }
-
-            IsLoading = false;
-            IsRefreshing = false;
-            HasLoaded = true;
-            _isBusy = false;
-        }
+        ShowFileInfoCommand = new AsyncRelayCommand<HistoryItemViewModel>(ShowFileInfo);
+        ShowOperationContextMenuCommand = new AsyncRelayCommand<HistoryItemViewModel>(ShowOperationContextMenu);
     }
 
-    /// <summary>滚动接近底部时从游标继续取下一页并追加。</summary>
-    private async Task LoadMoreAsync()
+    private static Action CreateGoBack(INavigation navigation)
     {
-        if (_isBusy || IsLoading || !HasMore)
-        {
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(navigation);
+        return () => _ = navigation.PopAsync();
+    }
 
-        _isBusy = true;
-        try
-        {
-            var items = await _historyPager.LoadNextPageAsync(null);
-            foreach (var item in items)
-            {
-                ReceiveHistory.Add(item);
-            }
+    /// <summary>首次加载强制至少显示 400ms 加载圈：本地数据库很快时也能看到反馈。</summary>
+    protected override int MinimumFirstLoadMilliseconds => 400;
 
-            TotalCount = _historyPager.TotalCount;
-            HasMore = _historyPager.HasMore;
-        }
-        catch (Exception ex)
+    /// <summary>
+    /// 移动端 CollectionView 重新绑定筛选结果时布局开销较大，先显示加载态再替换集合；
+    /// 数据过滤本身只有 1～3ms，这里是给用户明确的切换反馈。
+    /// </summary>
+    protected override int FilterSwitchLoadingDelayMilliseconds => 80;
+
+    protected override async Task<bool> ConfirmClearHistoryAsync()
+    {
+        return await _alertService.ShowConfirmationAsync(
+            L.Get("确认"), L.Get("确定要清空所有历史记录吗？"), MessageBoxIcon.Question, L.Get("确定"), L.Get("取消"));
+    }
+
+    protected override async Task ShowLoadHistoryErrorAsync(Exception ex, bool isLoadMore)
+    {
+        if (isLoadMore)
         {
-            await _alertService.DisplayToastAsync(L.F("加载更多历史失败: {0}", ex.Message));
             _logger.LogError(ex, "加载更多历史失败");
+            await _alertService.DisplayToastAsync(L.F("加载更多历史失败: {0}", ex.Message));
         }
-        finally
+        else
         {
-            _isBusy = false;
+            _logger.LogError(ex, "加载历史记录失败");
+            await _alertService.DisplayToastAsync(L.F("加载历史记录失败: {0}", ex.Message));
         }
     }
 
-    private async Task Back()
+    protected override async Task ShowErrorAsync(string message)
     {
-        await _navigation.PopAsync();
+        _logger.LogError("{Message}", message);
+        await _alertService.DisplayToastAsync(message);
     }
 
-    private async Task DeleteHistoryAsync()
+    protected override async Task NotifyAsync(string message)
     {
-        var confirmed = await _alertService.DisplayAlertAsync(
-            L.Get("确认"), L.Get("确定要清空所有历史记录吗？"), L.Get("确定"), L.Get("取消"));
-        if (confirmed)
-        {
-            try
-            {
-                await _serviceManager.ClearReceiveHistoryAsync();
-                ReceiveHistory.Clear();
-                _historyPager.NotifyCleared();
-                TotalCount = _historyPager.TotalCount;
-                HasMore = _historyPager.HasMore;
-                await _alertService.DisplayToastAsync(L.Get("历史记录已清空"));
-                _logger.LogInformation("历史记录已清空");
-            }
-            catch (Exception ex)
-            {
-                await _alertService.DisplayToastAsync(L.F("清空历史记录失败: {0}", ex.Message));
-                _logger.LogError(ex, "清空历史记录失败");
-            }
-        }
+        _logger.LogInformation("{Message}", message);
+        await _alertService.DisplayToastAsync(message);
     }
 
-    private async Task OpenFile(HistoryItemViewModel? history)
+    protected override async Task OpenFileAsync(HistoryItemViewModel? history)
     {
         if (history == null)
         {
             return;
         }
-        string? fullname = history.ResolveLocalFile();
-        if (fullname is null)
-        {
-            await _alertService.DisplayToastAsync(L.Get("文件不存在或路径无效"));
-            return;
-        }
 
         try
         {
+#if ANDROID
+            if (FileShare.Mobile.Helpers.HistoryContentUri.IsContentUri(history.FilePath))
+            {
+                await OpenContentUriAsync(history).ConfigureAwait(true);
+                return;
+            }
+#endif
+
+            string? fullname = history.ResolveLocalFile();
+            if (fullname is null)
+            {
+                await _alertService.DisplayToastAsync(L.Get("文件不存在或路径无效"));
+                return;
+            }
+
 #if ANDROID23_0_OR_GREATER
             // 检查是否是安装包文件
             if (fullname.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
@@ -294,31 +157,35 @@ public partial class HistoryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "打开文件失败: {FileName}", history.FileName);
             await _alertService.DisplayToastAsync(L.F("打开文件失败: {0}", ex.Message));
         }
     }
 
-
-    private async Task DeleteSingleHistoryAsync(HistoryItemViewModel? history)
+#if ANDROID
+    /// <summary>打开 MediaStore 公共目录里的接收文件（content URI 需临时授予读权限给目标应用）。</summary>
+    private static async Task OpenContentUriAsync(HistoryItemViewModel history)
     {
-        if (history == null)
-            return;
-        try
+        var uri = Android.Net.Uri.Parse(history.FilePath!);
+        var extension = Path.GetExtension(history.FileName).TrimStart('.').ToLowerInvariant();
+        var mimeType = Android.Webkit.MimeTypeMap.Singleton?.GetMimeTypeFromExtension(extension) ?? "*/*";
+        var intent = new Android.Content.Intent(Android.Content.Intent.ActionView);
+        intent.SetDataAndType(uri, mimeType);
+        intent.AddFlags(Android.Content.ActivityFlags.GrantReadUriPermission);
+
+        var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity;
+        if (activity is null)
         {
-            await _serviceManager.DeleteSingleReceiveHistoryAsync(history.Id);
-            ReceiveHistory.Remove(history);
-            _historyPager.NotifyItemDeleted();
-            TotalCount = _historyPager.TotalCount;
-            HasMore = _historyPager.HasMore;
-            await _alertService.DisplayToastAsync(L.Get("历史记录已删除"));
-            _logger.LogInformation("删除历史记录成功: {FileName}", history.FileName);
+            Android.App.Application.Context.StartActivity(intent);
         }
-        catch (Exception ex)
+        else
         {
-            await _alertService.DisplayToastAsync(L.F("删除历史记录失败: {0}", ex.Message));
-            _logger.LogError(ex, "删除历史记录失败: {FileName}", history.FileName);
+            activity.StartActivity(intent);
         }
+
+        await Task.CompletedTask;
     }
+#endif
 
     private async Task ShowOperationContextMenu(HistoryItemViewModel? history)
     {
@@ -326,14 +193,14 @@ public partial class HistoryViewModel : ViewModelBase
             return;
         var openFile = L.Get("打开文件");
         var showInfo = L.Get("显示文件信息");
-        var deleteRecord = L.Get("删除记录");
+        var deleteRecord = L.Get("从历史记录中删除");
         string[] options = { openFile, showInfo, deleteRecord };
         string str = await _alertService.DisplayActionSheetAsync(
             L.Get("选择操作"), L.Get("取消"), null, options);
         switch (str)
         {
             case var _ when str == openFile:
-                SafeFireAndForget.Run(() => OpenFile(history));
+                SafeFireAndForget.Run(() => OpenFileAsync(history));
                 break;
             case var _ when str == showInfo:
                 SafeFireAndForget.Run(() => ShowFileInfo(history));
@@ -344,46 +211,63 @@ public partial class HistoryViewModel : ViewModelBase
         }
     }
 
-    /// <summary>把文本消息全文复制到系统剪贴板（消息记录没有可打开的文件）。</summary>
-    private async Task CopyMessageAsync(HistoryItemViewModel? history)
-    {
-        if (history is null || string.IsNullOrEmpty(history.Message))
-        {
-            return;
-        }
-
-        try
-        {
-            await Microsoft.Maui.ApplicationModel.DataTransfer.Clipboard.Default
-                .SetTextAsync(history.Message).ConfigureAwait(false);
-            await _alertService.DisplayToastAsync(L.Get("已复制文本消息")).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "复制文本消息失败");
-        }
-    }
-
     private async Task ShowFileInfo(HistoryItemViewModel? history)
     {
         if (history == null)
             return;
 
         StringBuilder sb = new StringBuilder();
+        var displayPath = ResolveDisplayPath(history);
         sb.AppendLine(L.F("文件名:\t{0}", history.FileName));
-        sb.AppendLine(L.F("路径:\t{0}", history.SavePath));
+        sb.AppendLine(L.F("路径:\t{0}", displayPath));
         sb.AppendLine(L.F("大小:\t{0}", FileSizeFormatter.Format(history.FileSize)));
-        sb.AppendLine(L.F("发送者:\t{0}", history.SenderDeviceName ?? string.Empty));
+        var peerLabel = history.Direction == TransferDirection.Send ? L.Get("接收方") : L.Get("发送者");
+        sb.AppendLine(L.F("{0}:\t{1}", peerLabel, history.SenderDeviceName ?? "-"));
         sb.AppendLine(L.F("时间:\t{0}", history.CreatedAtLocal.ToString("yyyy/MM/dd HH:mm")));
         if (history.IsMessage)
         {
             sb.AppendLine(L.F("全文:\t{0}", history.Message ?? string.Empty));
         }
 
-        await _alertService.DisplayAlertAsync(
+        await _alertService.ShowMessageAsync(
             L.Get("文件信息"),
-            sb.ToString(),          
+            sb.ToString(),
+            MessageBoxIcon.Information,
             L.Get("关闭"));
     }
 
+    /// <summary>
+    /// 解析文件信息里展示的路径：
+    /// 接收文件用公共目录 + 实际文件名（Android 记录的是公共目录，FilePath 是 content URI）；
+    /// 发送文件优先使用记录时保存的原始来源目录（选择器 URI 还原）；
+    /// 旧记录没有来源目录时才反查 MediaStore。
+    /// </summary>
+    private static string ResolveDisplayPath(HistoryItemViewModel history)
+    {
+        if (history.Direction == TransferDirection.Receive && !string.IsNullOrWhiteSpace(history.SavePath))
+        {
+            return Path.Combine(history.SavePath, history.FileName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(history.SavePath))
+        {
+            return Path.Combine(history.SavePath, history.FileName);
+        }
+
+#if ANDROID
+        if (history.Direction == TransferDirection.Send
+            && !string.IsNullOrWhiteSpace(history.FilePath)
+            && history.FilePath.Contains("/cache/", StringComparison.Ordinal))
+        {
+            var publicPath = FileShare.Mobile.Platforms.Android.AndroidMediaStorePathResolver
+                .TryResolvePublicPath(history.FileName, history.FileSize);
+            if (!string.IsNullOrWhiteSpace(publicPath))
+            {
+                return publicPath;
+            }
+        }
+#endif
+
+        return string.IsNullOrWhiteSpace(history.FilePath) ? "-" : history.FilePath;
+    }
 }

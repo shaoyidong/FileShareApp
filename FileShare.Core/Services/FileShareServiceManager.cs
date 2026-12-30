@@ -24,6 +24,8 @@ public class FileShareServiceManager : IFileShareServiceManager
     private readonly DeviceInfo _localDevice;
     private readonly IDatabaseService _databaseService;
     private readonly ILogger<FileShareServiceManager> _logger;
+    private readonly Lock _stopSyncRoot = new();
+    private Task? _stopTask;
 
     /// <summary>
     /// 设备列表更新事件
@@ -111,7 +113,6 @@ public class FileShareServiceManager : IFileShareServiceManager
                 options.TlsEnabled,
                 loggerFactory,
                 options.ConflictPolicy,
-                options.UploadLimitKBps,
                 options.CryptoManager);
 
         // 手动直连 / 网段扫描（跨子网与广播被拦截场景的兜底方案）
@@ -189,8 +190,6 @@ public class FileShareServiceManager : IFileShareServiceManager
 
             var entity = new ReceiveHistoryEntity
             {
-                SenderId = peerId,
-                SenderDeviceName = peerName,
                 PeerId = peerId,
                 PeerName = peerName,
                 FileName = fileName,
@@ -233,6 +232,11 @@ public class FileShareServiceManager : IFileShareServiceManager
     /// </summary>
     public async Task StartServicesAsync()
     {
+        lock (_stopSyncRoot)
+        {
+            _stopTask = null;
+        }
+
         await _discoveryService.StartAsync().ConfigureAwait(false);
         await _discoveryService.StartAnnounceLoopAsync().ConfigureAwait(false);
         await _fileTransferService.StartAsync().ConfigureAwait(false);      
@@ -241,10 +245,35 @@ public class FileShareServiceManager : IFileShareServiceManager
     /// <summary>
     /// 停止服务
     /// </summary>
-    public async Task StopServicesAsync()
-    {       
-        await _discoveryService.StopAsync().ConfigureAwait(false);
-        await _fileTransferService.StopAsync().ConfigureAwait(false);
+    public Task StopServicesAsync()
+    {
+        // 关闭流程可能从 UI 线程（窗口 Closed）与 DI 容器释放（MainViewModel.Dispose）两处并发触发；
+        // 复用同一次停止任务，避免第二个调用方在停止锁上无限等待，也保证各协作者只停止一次。
+        lock (_stopSyncRoot)
+        {
+            return _stopTask ??= StopServicesCoreAsync();
+        }
+    }
+
+    private async Task StopServicesCoreAsync()
+    {
+        try
+        {
+            await _discoveryService.StopAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "停止设备发现服务时出错");
+        }
+
+        try
+        {
+            await _fileTransferService.StopAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "停止文件传输服务时出错");
+        }
     }
 
     /// <summary>
@@ -263,7 +292,9 @@ public class FileShareServiceManager : IFileShareServiceManager
     /// <returns>是否发送成功</returns>
     public async Task<bool> SendFileAsync(string filePath, DeviceInfo targetDevice)
     {
-        return await _fileTransferService.SendFileAsync(filePath, targetDevice, _localDevice.DeviceId).ConfigureAwait(false);
+        return await _fileTransferService
+            .SendFileAsync(filePath, targetDevice, _localDevice.DeviceId, senderDeviceName: _localDevice.DeviceName)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -271,8 +302,13 @@ public class FileShareServiceManager : IFileShareServiceManager
     /// </summary>
     public async Task RefreshDevicesAsync()
     {
+        // SendServiceQueryAsync 会先清理过期设备并通知界面移除，再发出发现查询
         await _discoveryService.SendServiceQueryAsync().ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<DeviceInfo> GetDiscoveredDevices() =>
+        _discoveryService.GetDiscoveredDevices() ?? Array.Empty<DeviceInfo>();
 
     /// <summary>
     /// 处理文件传输请求
@@ -389,9 +425,8 @@ public class FileShareServiceManager : IFileShareServiceManager
     public async Task<bool> SendFilesAsync(
         IReadOnlyList<string> filePaths,
         DeviceInfo targetDevice,
-        IProgress<FileSendProgress>? progress = null,       
+        IProgress<FileSendProgress>? progress = null,
         int parallelism = 1,
-        TransferQueueControl? queue = null,
         CancellationToken cancellationToken = default)
     {
         if (filePaths is null || filePaths.Count == 0)
@@ -403,7 +438,7 @@ public class FileShareServiceManager : IFileShareServiceManager
             .Select(path => new FileSendItem(path, null))
             .ToList();
 
-        return await SendItemsAsync(items, targetDevice, progress, parallelism, queue, cancellationToken).ConfigureAwait(false);
+        return await SendItemsAsync(items, targetDevice, progress, parallelism, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -418,9 +453,8 @@ public class FileShareServiceManager : IFileShareServiceManager
     public async Task<bool> SendFolderAsync(
         string folderPath,
         DeviceInfo targetDevice,
-        IProgress<FileSendProgress>? progress = null,        
+        IProgress<FileSendProgress>? progress = null,
         int parallelism = 1,
-        TransferQueueControl? queue = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
@@ -456,7 +490,7 @@ public class FileShareServiceManager : IFileShareServiceManager
             return true;
         }
 
-        return await SendItemsAsync(items, targetDevice, progress, parallelism, queue, cancellationToken).ConfigureAwait(false);
+        return await SendItemsAsync(items, targetDevice, progress, parallelism, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -489,9 +523,8 @@ public class FileShareServiceManager : IFileShareServiceManager
     private async Task<bool> SendItemsAsync(
         IReadOnlyList<FileSendItem> items,
         DeviceInfo targetDevice,
-        IProgress<FileSendProgress>? progress,        
+        IProgress<FileSendProgress>? progress,
         int parallelism,
-        TransferQueueControl? queue,
         CancellationToken cancellationToken)
     {
         var concurrency = Math.Clamp(parallelism, 1, 4);
@@ -499,35 +532,23 @@ public class FileShareServiceManager : IFileShareServiceManager
         var allSucceeded = true;
         var gate = concurrency > 1 ? new SemaphoreSlim(concurrency, concurrency) : null;
 
-        // 队列控制（暂停/取消）与外部取消令牌合并
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            queue?.Token ?? CancellationToken.None);
-        var effectiveToken = linkedCts.Token;
-
         try
         {
             var tasks = items.Select(async item =>
             {
                 if (gate is not null)
                 {
-                    await gate.WaitAsync(effectiveToken).ConfigureAwait(false);
-                }
-
-                // 暂停只发生在文件之间：当前正在传的文件不会被中断
-                if (queue is not null)
-                {
-                    await queue.WaitWhilePausedAsync(effectiveToken).ConfigureAwait(false);
+                    await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 }
 
                 bool success;
                 try
                 {
-                    effectiveToken.ThrowIfCancellationRequested();
+                    cancellationToken.ThrowIfCancellationRequested();
 
                     success = await _fileTransferService
                         .SendFileAsync(item.FilePath, targetDevice, _localDevice.DeviceId,
-                            item.RelativePath, null, effectiveToken)
+                            item.RelativePath, null, _localDevice.DeviceName, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
@@ -562,37 +583,26 @@ public class FileShareServiceManager : IFileShareServiceManager
         }
     }
 
-    /// <summary>发送队列中的一项：本地路径 + 对端相对路径。</summary>
+    /// <summary>批量发送中的一项：本地路径 + 对端相对路径。</summary>
     private sealed record FileSendItem(string FilePath, string? RelativePath);
 
     /// <summary>
-    /// 发送单个文件（队列逐项发送时使用）：遵循暂停 / 取消契约。
+    /// 发送单个文件（可保留对端相对路径）。
     /// </summary>
     /// <param name="filePath">本地文件路径。</param>
     /// <param name="targetDevice">目标设备。</param>
     /// <param name="relativePath">文件夹相对路径（可选）。</param>
-    /// <param name="queue">队列控制（可为空）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     public async Task<bool> SendSingleAsync(
         string filePath,
         DeviceInfo targetDevice,
         string? relativePath = null,
-        TransferQueueControl? queue = null,
         CancellationToken cancellationToken = default)
     {
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            queue?.Token ?? CancellationToken.None);
-
-        if (queue is not null)
-        {
-            await queue.WaitWhilePausedAsync(linkedCts.Token).ConfigureAwait(false);
-        }
-
-        linkedCts.Token.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
 
         return await _fileTransferService
-            .SendFileAsync(filePath, targetDevice, _localDevice.DeviceId, relativePath, null, linkedCts.Token)
+            .SendFileAsync(filePath, targetDevice, _localDevice.DeviceId, relativePath, null, _localDevice.DeviceName, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -645,9 +655,15 @@ public class FileShareServiceManager : IFileShareServiceManager
     public void Dispose()
     {
         // 在线程池中执行异步操作，避免在 UI 上下文中死锁
-        Task.Run(async () => await StopServicesAsync().ConfigureAwait(false))
-            .GetAwaiter()
-            .GetResult();
+        try
+        {
+            Task.Run(StopServicesAsync).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "停止服务时出错");
+        }
+
         DisposeOwnedServices();
         GC.SuppressFinalize(this);
     }

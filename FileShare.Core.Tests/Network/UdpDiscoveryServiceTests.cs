@@ -1,5 +1,6 @@
 using FileShare.Core.Models;
 using FileShare.Core.Network.Discovery;
+using Xunit;
 
 namespace FileShare.Core.Tests.Network;
 

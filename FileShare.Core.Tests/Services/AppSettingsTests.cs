@@ -1,5 +1,6 @@
 using FileShare.Core.Models;
 using FileShare.Core.Services;
+using Xunit;
 
 namespace FileShare.Core.Tests.Services;
 
@@ -24,7 +25,9 @@ public class AppSettingsTests
         Assert.Equal(Environment.MachineName, settings.DeviceName);
         Assert.Equal(AppSettings.DefaultTransferPort, settings.TransferPort);
         Assert.Null(settings.SaveDirectory);
+#pragma warning disable CA1861 // 不要将常量数组作为参数
         Assert.Equal(new[] { "a", "b" }, settings.FavoriteDeviceIds);
+#pragma warning restore CA1861 // 不要将常量数组作为参数
     }
 
     [Fact]

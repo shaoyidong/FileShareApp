@@ -1,5 +1,6 @@
 using FileShare.Core.Services;
 using System.IO;
+using Xunit;
 
 namespace FileShare.Core.Tests.Services;
 

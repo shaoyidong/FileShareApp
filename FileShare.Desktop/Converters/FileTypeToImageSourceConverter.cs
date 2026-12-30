@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Desktop.Converters
 {

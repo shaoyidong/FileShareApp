@@ -8,6 +8,7 @@ using LocalSend.Core.Http.Server.V2;
 using LocalSend.Core.Http.State;
 using LocalSend.Core.Model;
 using ProtocolType = LocalSend.Core.Http.Dto.ProtocolType;
+using Xunit;
 
 namespace LocalSend.Core.Tests;
 

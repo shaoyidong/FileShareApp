@@ -33,8 +33,11 @@ namespace FileShare.Core.Services
         // 一个综合的跨平台尝试方法
         private string GetDownloadsPathCrossPlatform()
         {
-            // 优先尝试Windows API
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            // 优先尝试 Windows API
+            // 使用 OperatingSystem.IsWindows()（而不是 RuntimeInformation.IsOSPlatform）：
+            // NativeAOT 的 ILC 能按目标 RID 将前者折叠为编译期常量，从而在 Linux/macOS 发布时
+            // 整段裁剪掉 shell32.dll 的 LibraryImport 与调用路径。
+            if (OperatingSystem.IsWindows())
             {
                 try
                 {

@@ -44,10 +44,6 @@ internal sealed class TransferProgressTracker
                 transfer.TransferRateBytesPerSec = (long)((transferredBytes - sample.Bytes) / elapsedSec);
             }
         }
-        else
-        {
-            transfer.StartTime = now;
-        }
 
         _lastRateSamples[transfer.TransferId] = (now, transferredBytes);
 

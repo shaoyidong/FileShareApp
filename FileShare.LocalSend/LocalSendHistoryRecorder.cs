@@ -14,10 +14,7 @@ namespace FileShare.LocalSend;
 /// </summary>
 public sealed class LocalSendHistoryRecorder
 {
-    private const string LocalDeviceId = "local-device";
-
     private readonly IDatabaseService? _databaseService;
-    private readonly Func<string> _localDeviceName;
     private readonly ILogger _logger;
     private readonly Func<string, string> _text;
 
@@ -27,8 +24,8 @@ public sealed class LocalSendHistoryRecorder
         ILogger logger,
         Func<string, string>? text = null)
     {
+        ArgumentNullException.ThrowIfNull(localDeviceName);
         _databaseService = databaseService;
-        _localDeviceName = localDeviceName ?? throw new ArgumentNullException(nameof(localDeviceName));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _text = text ?? (key => key);
     }
@@ -49,8 +46,6 @@ public sealed class LocalSendHistoryRecorder
             var info = new FileInfo(filePath);
             var entity = new ReceiveHistoryEntity
             {
-                SenderId = LocalDeviceId,
-                SenderDeviceName = _localDeviceName(),
                 PeerId = peer.DeviceId,
                 PeerName = peer.Alias,
                 FileName = info.Name,
@@ -103,8 +98,6 @@ public sealed class LocalSendHistoryRecorder
         {
             var entity = new ReceiveHistoryEntity
             {
-                SenderId = LocalDeviceId,
-                SenderDeviceName = _localDeviceName(),
                 PeerId = peer.DeviceId,
                 PeerName = peer.Alias,
                 FileName = LocalSendMessageCodec.MessageSummary(text),
@@ -139,8 +132,6 @@ public sealed class LocalSendHistoryRecorder
         {
             var entity = new ReceiveHistoryEntity
             {
-                SenderId = senderId,
-                SenderDeviceName = senderName,
                 PeerId = senderId,
                 PeerName = senderName,
                 FileName = summary,
@@ -175,8 +166,6 @@ public sealed class LocalSendHistoryRecorder
             var entity = new ReceiveHistoryEntity
             {
                 // 使用真实对端身份（LocalSend 设备别名），而不是固定字符串 "localsend"
-                SenderId = senderId,
-                SenderDeviceName = senderName,
                 PeerId = senderId,
                 PeerName = senderName,
                 FileName = Path.GetFileName(targetPath),

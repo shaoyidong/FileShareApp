@@ -8,8 +8,9 @@ using FileShare.Mobile.Localization;
 using FileShare.Mobile.Messages;
 using FileShare.Mobile.Services;
 using FileShare.Presentation;
+using FileShare.Presentation.Helpers;
+using FileShare.Presentation.Services;
 using Microsoft.Extensions.Logging;
-using Microsoft.Maui.Storage;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
@@ -17,6 +18,7 @@ using System.Windows.Input;
 
 using DeviceInfo = FileShare.Core.Models.DeviceInfo;
 using DeviceType = FileShare.Core.Models.DeviceType;
+using Shyd.Prism.Mvvm;
 
 namespace FileShare.Mobile.ViewModels;
 
@@ -28,19 +30,16 @@ namespace FileShare.Mobile.ViewModels;
 public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
 {
     private readonly IFileShareServiceManager _serviceManager;
-    private readonly SynchronizationContext _uiContext;
+    private readonly UiThreadDispatcher _uiDispatcher;
     private readonly IAlertService _alertService;
     private readonly string _localDeviceId;
     private readonly IFileTransferForegroundService _foregroundService;
     private readonly IAppManagementService _appManagementService;
     private readonly ILogger<MainPageViewModel> _logger;
     private readonly FileShare.LocalSend.ILocalSendInteropHost? _localSendHost;
-    private readonly IPermissionService? _permissionService;
+    private readonly IWebShareHost? _webShareHost;
     private readonly ExternalShareCoordinator? _shareCoordinator;
     private PendingShare? _pendingShare;
-
-    private const string StorageAccessPromptKey = "storage_access_prompted_v1";
-    private bool _storageAccessPrompted;
 
     private string _statusMessage = L.Get("准备就绪");
     public string StatusMessage
@@ -75,22 +74,24 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
     public MainPageViewModel(IFileShareServiceManager fileShareServiceManager
         , IFileTransferForegroundService fileTransferService
         , IAlertService alertService
-        , IPickerService filePickerService
+        , IMobilePickerService filePickerService
         , IAppSettingsService settingsService
         , IAppManagementService appManagementService
         , ILoggerFactory loggerFactory
+        , UiThreadDispatcher uiDispatcher
         , FileShare.LocalSend.ILocalSendInteropHost? localSendHost = null
-        , IPermissionService? permissionService = null
-        , ExternalShareCoordinator? shareCoordinator = null)
+        , IClipboardService? clipboardService = null
+        , ExternalShareCoordinator? shareCoordinator = null
+        , IWebShareHost? webShareHost = null)
     {
-        _uiContext = SynchronizationContext.Current ?? new SynchronizationContext();
         _serviceManager = fileShareServiceManager;
         _foregroundService = fileTransferService;
         _alertService = alertService;
         _appManagementService = appManagementService;
         _logger = loggerFactory.CreateLogger<MainPageViewModel>();
+        _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
         _localSendHost = localSendHost;
-        _permissionService = permissionService;
+        _webShareHost = webShareHost;
         _shareCoordinator = shareCoordinator;
 
         // 系统「分享 / 打开方式」传入的内容：显示待发送卡片，点设备卡片直接发送
@@ -118,13 +119,14 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         };
 
         DeviceList = new DeviceListViewModel(
-            _serviceManager, settingsService, localSendHost, this, _localDeviceId,
+            _serviceManager, settingsService, localSendHost, this, _uiDispatcher, _localDeviceId,
             loggerFactory.CreateLogger<DeviceListViewModel>());
         TransferList = new TransferListViewModel(
-            _serviceManager, alertService, fileTransferService, settingsService, DeviceList, this, _localDeviceId,
+            _serviceManager, alertService, fileTransferService, settingsService, DeviceList, this, _uiDispatcher, _localDeviceId,
             loggerFactory.CreateLogger<TransferListViewModel>(), _localSendHost);
         Sender = new SendViewModel(
-            _serviceManager, alertService, fileTransferService, filePickerService, localSendHost, DeviceList, TransferList, this,
+            _serviceManager, alertService, fileTransferService, filePickerService, clipboardService ?? NullClipboardService.Instance, localSendHost,
+            settingsService, DeviceList, TransferList, this, _uiDispatcher,
             loggerFactory.CreateLogger<SendViewModel>());
 
 
@@ -167,14 +169,15 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
 
         StatusMessage = L.F("已选择: {0}", device.DeviceName);
 
-        var sendFiles = L.Get("发送文件");
-        var sendMedia = L.Get("发送照片 / 视频");
+        var sendFiles = L.Get("发送文件（可多选）");
+        var sendPictures = L.Get("发送图片");
+        var sendVideos = L.Get("发送视频");
         var sendFolder = L.Get("发送文件夹");
         var sendText = L.Get("发送文本");
         var sendClipboard = L.Get("发送剪贴板");
         var sendApp = L.Get("发送已安装应用");
 
-        var options = new List<string> { sendFiles, sendMedia, sendFolder, sendText, sendClipboard };
+        var options = new List<string> { sendFiles, sendPictures, sendVideos, sendFolder, sendText, sendClipboard };
 #if ANDROID
         options.Add(sendApp);
 #endif
@@ -188,101 +191,28 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         switch (choice)
         {
             case var _ when choice == sendFiles:
-                await Sender.SendMultipleFilesAsync();
+                await Sender.SendMultipleFilesCommand.ExecuteAsync(null);
                 break;
-            case var _ when choice == sendMedia:
-                await Sender.SendMediaAsync();
+            case var _ when choice == sendPictures:
+                await Sender.SendMediaCommand.ExecuteAsync(SendViewModel.MediaPhoto);
+                break;
+            case var _ when choice == sendVideos:
+                await Sender.SendMediaCommand.ExecuteAsync(SendViewModel.MediaVideo);
                 break;
             case var _ when choice == sendFolder:
-                await Sender.SendFolderAsync();
+                await Sender.SendFolderCommand.ExecuteAsync(null);
                 break;
             case var _ when choice == sendText:
-                await Sender.SendTextAsync();
+                await Sender.SendTextCommand.ExecuteAsync(null);
                 break;
             case var _ when choice == sendClipboard:
-                var clipboardText = await Clipboard.Default.GetTextAsync();
-                if (string.IsNullOrWhiteSpace(clipboardText))
-                {
-                    await _alertService.DisplayToastAsync(L.Get("剪贴板为空"));
-                    break;
-                }
-
-                await Sender.SendTextAsync(clipboardText);
+                await Sender.SendClipboardCommand.ExecuteAsync(null);
                 break;
 #if ANDROID
             case var _ when choice == sendApp:
                 await NavigateToAppList();
                 break;
 #endif
-        }
-    }
-
-    /// <summary>
-    /// 进入首页后检查 Android 11+「所有文件访问权限」：未开启时提示一次并可直接跳到系统设置页。
-    /// 未开启不影响接收（文件回退到应用专属目录），因此用户选择「暂不」后不再重复打扰，
-    /// 之后仍可在设置页的「存储权限」中开启。
-    /// </summary>
-    public async Task EnsureStorageAccessAsync()
-    {
-        if (_storageAccessPrompted || _permissionService is null || !_permissionService.SupportsAllFilesAccess)
-        {
-            return;
-        }
-
-        _storageAccessPrompted = true;
-        if (_permissionService.IsAllFilesAccessGranted || HasPromptedStorageAccess())
-        {
-            return;
-        }
-
-        try
-        {
-            var goSettings = await _alertService.DisplayAlertAsync(
-                L.Get("开启「所有文件访问权限」"),
-                L.Get("开启后，接收到的照片、视频和文件会直接保存到相册、下载等公共目录，方便在文件管理器中查看。\n\n未开启时，文件会保存到应用专属目录（应用卸载时会一并删除）。"),
-                L.Get("去开启"),
-                L.Get("暂不"));
-
-            MarkStorageAccessPrompted();
-
-            if (!goSettings)
-            {
-                await _alertService.DisplayToastAsync(L.Get("可随时在「设置 - 存储权限」中开启"));
-                return;
-            }
-
-            var granted = await _permissionService.RequestAllFilesAccessAsync();
-            await _alertService.DisplayToastAsync(granted
-                ? L.Get("已开启所有文件访问权限，接收的文件会保存到公共目录")
-                : L.Get("尚未开启，接收的文件将保存到应用专属目录"));
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
-        {
-            _logger.LogWarning(ex, "引导开启所有文件访问权限失败");
-        }
-    }
-
-    private static bool HasPromptedStorageAccess()
-    {
-        try
-        {
-            return Preferences.Default.Get(StorageAccessPromptKey, false);
-        }
-        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
-    private static void MarkStorageAccessPrompted()
-    {
-        try
-        {
-            Preferences.Default.Set(StorageAccessPromptKey, true);
-        }
-        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
-        {
-            // 偏好存储不可用时仅本次会话不重复提示
         }
     }
 
@@ -324,7 +254,7 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
     [RelayCommand]
     private void CancelPendingShare() => _shareCoordinator?.Clear();
 
-    private void OnPendingShareChanged() => RunOnUiThread(() =>
+    private void OnPendingShareChanged() => _uiDispatcher.Run(() =>
     {
         RefreshPendingShare();
         if (_pendingShare is not null)
@@ -367,7 +297,7 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
         finally
         {
             ExternalShareCoordinator.DeleteCache(pending);
-            RunOnUiThread(RefreshPendingShare);
+            _uiDispatcher.Run(RefreshPendingShare);
         }
     }
 
@@ -393,7 +323,26 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
                 _logger.LogWarning(ex, "启动 LocalSend 互通失败");
             }
 
-            StatusMessage = L.Get("准备就绪");
+            // 网页分享（按设置开关启动）：移动端与桌面端共用同一宿主
+            try
+            {
+                _webShareHost?.Apply();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "启动网页分享失败");
+            }
+
+            // 启动期间设备发现可能已经把状态栏更新为「发现设备: xxx」，不能无条件覆盖回「准备就绪」。
+            _uiDispatcher.Run(() =>
+            {
+                if (string.IsNullOrWhiteSpace(StatusMessage)
+                    || string.Equals(StatusMessage, L.Get("准备就绪"), StringComparison.Ordinal))
+                {
+                    StatusMessage = L.Get("准备就绪");
+                }
+            });
+
             _logger.LogInformation("服务启动成功");
         }
         catch (Exception ex)
@@ -414,9 +363,10 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
             "证书指纹不一致（疑似中间人），已拒绝: {Peer} 已知={Known} 本次={Presented}",
             peerId, knownFingerprint, presentedFingerprint);
 
-        _ = _alertService.DisplayAlertAsync(
+        _ = _alertService.ShowMessageAsync(
             L.Get("安全警告"),
             L.F("设备 {0} 的证书指纹与之前记录的不一致，连接已被拒绝。\n\n如果确认对方重装过系统，可在「设置 → 清除信任记录」后重试。", peerId),
+            MessageBoxIcon.Warning,
             L.Get("知道了"));
     }
 
@@ -437,7 +387,7 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
                 await _foregroundService.StartServiceAsync().ConfigureAwait(false);
 
                 // 更新状态消息
-                RunOnUiThread(() =>
+                _uiDispatcher.Run(() =>
                 {
                     StatusMessage = L.F("正在发送应用: {0}", Path.GetFileName(apkPath));
                 });
@@ -476,44 +426,6 @@ public partial class MainPageViewModel : ViewModelBase, IMobileShellContext
             _logger.LogError(ex, "导航到应用列表页面失败");
         }
     }
-
-    /// <summary>把操作投递到 UI 线程执行（异步，不阻塞调用线程）。</summary>
-    public void RunOnUiThread(Action action)
-    {
-        if (SynchronizationContext.Current == _uiContext)
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "在 UI 线程执行操作失败");
-            }
-
-            return;
-        }
-
-        _uiContext.Post(_ =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "在 UI 线程执行操作失败");
-            }
-        }, null);
-    }
-
-    /// <summary>
-    /// 把异步操作投递到 UI 线程执行；异常在这里被观察并记录，避免 async void 式的未观察异常。
-    /// </summary>
-    public void RunOnUiThread(Func<Task> action) =>
-        RunOnUiThread(() => SafeFireAndForget.Run(
-            action,
-            ex => _logger.LogWarning(ex, "在 UI 线程执行异步操作失败")));
 
     public void Dispose()
     {

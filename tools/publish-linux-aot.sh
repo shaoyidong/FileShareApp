@@ -11,8 +11,9 @@
 #     不拷其他发布文件（原生库由程序自己解压到数据目录）。
 #
 # 用法（在 WSL 里）：
-#   bash tools/publish-linux-aot.sh            # 编译 + 拷贝 + 启动 GUI（后台）
-#   bash tools/publish-linux-aot.sh --smoke    # 编译 + 拷贝 + 自检（渲染后自动退出）
+#   bash tools/publish-linux-aot.sh                    # 编译 + 拷贝 + 启动 GUI（后台）
+#   bash tools/publish-linux-aot.sh --smoke            # 编译 + 拷贝 + 自检（渲染后自动退出）
+#   bash tools/publish-linux-aot.sh --publish-only     # 只编译发布，不拷贝测试目录、不启动（供一键发布脚本调用）
 #
 # 这条流程实测可跑通，绕过了三个坑（都是「只读绕过」，不改仓库也不改环境）：
 #   1) 仓库的 global.json 钉了 SDK 10.0.402，而 WSL 里可能只有 10.0.401；
@@ -30,7 +31,10 @@ LOCAL_FEED="/mnt/d/StudyNode/nuget-local"
 ARTIFACTS="/tmp/fs-artifacts"
 OUT_DIR="/mnt/d/StudyNode/localsend/FileShare.Desktop/bin/Release/net10.0/publish/linux-x64"
 DEST="$HOME/fileshare-test"
+EXE_NAME="FileShare.Desktop"
 RUNLOG="/tmp/fileshare-run.log"
+DATA_DIR="$HOME/.config/$EXE_NAME"
+NATIVE_DIR="$DATA_DIR/native"
 
 DOTNET="${DOTNET_ROOT:-$HOME/.dotnet}/dotnet"
 [ -x "$DOTNET" ] || DOTNET="$(command -v dotnet || true)"
@@ -58,12 +62,17 @@ cd /tmp
     --artifacts-path "$ARTIFACTS" \
     -o "$OUT_DIR"
 
-EXE="$OUT_DIR/FileShare.Desktop"
+EXE="$OUT_DIR/$EXE_NAME"
 [ -f "$EXE" ] || { echo "找不到产物 $EXE"; exit 1; }
 chmod +x "$EXE"
 echo "==> 产物:"
 file "$EXE" | head -1
 ls -lh "$OUT_DIR"
+
+if [ "${1:-}" = "--publish-only" ]; then
+    echo "==> 仅发布完成（未拷贝测试目录、未启动应用）"
+    exit 0
+fi
 
 # 只把可执行文件拷到用户目录：发布目录保持原样（不删不改）。
 # 这样同时也验证了「exe 同级没有 .so 也能跑」——原生库由程序自己解压到数据目录。
@@ -71,22 +80,22 @@ echo "==> 清空 $DEST 并拷入可执行文件（只拷单个文件）"
 rm -rf "$DEST"
 mkdir -p "$DEST"
 cp "$EXE" "$DEST/"
-chmod +x "$DEST/FileShare.Desktop"
-ls -lh "$DEST/FileShare.Desktop"
+chmod +x "$DEST/$EXE_NAME"
+ls -lh "$DEST/$EXE_NAME"
 
 cd "$DEST"
 if [ -n "${DISPLAY:-}" ]; then
     if [ "${1:-}" = "--smoke" ]; then
-        timeout 60 ./FileShare.Desktop --smoke || echo "（退出码 $?）"
+        timeout 60 "./$EXE_NAME" --smoke || echo "（退出码 $?）"
     else
         echo "==> 启动应用（后台运行，关闭窗口即退出）"
         # 先关掉上一次跑起来的实例，避免叠加出一堆窗口
-        pkill -f "$DEST/FileShare.Desktop" 2>/dev/null || true
-        nohup ./FileShare.Desktop >"$RUNLOG" 2>&1 &
+        pkill -f "$DEST/$EXE_NAME" 2>/dev/null || true
+        nohup "./$EXE_NAME" >"$RUNLOG" 2>&1 &
         APP_PID=$!
         sleep 3
         if kill -0 "$APP_PID" 2>/dev/null; then
-            echo "==> 已启动：PID=$APP_PID  路径=$DEST/FileShare.Desktop  日志=$RUNLOG"
+            echo "==> 已启动：PID=$APP_PID  路径=$DEST/$EXE_NAME  日志=$RUNLOG"
         else
             echo "!! 启动失败，日志如下："
             cat "$RUNLOG" 2>/dev/null || true
@@ -98,9 +107,7 @@ else
 fi
 
 echo
-# 原生库与日志都在应用数据目录（Linux 是 ~/.config/<应用名>）
-DATA_DIR="$HOME/.config/FileShare.Desktop"
-NATIVE_DIR="$DATA_DIR/native"
+# 原生库与日志都在应用数据目录（Linux 为 ~/.config/<入口程序集名>）
 echo "==> 数据目录 $DATA_DIR"
 ls -A "$DATA_DIR" 2>/dev/null || echo "  (还没有数据目录)"
 echo

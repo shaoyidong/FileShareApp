@@ -17,7 +17,7 @@
     Icon="/Assets/logo.ico"
     WindowStartupLocation="CenterScreen"
     mc:Ignorable="d">
-    <!--  外观（背景、字体、按钮/输入框样式）全部由 Themes/Win7.axaml、Themes/WinXP.axaml 提供，便于统一切换皮肤  -->
+    <!--  外观（背景、字体、按钮/输入框样式）全部由 Themes/Win7Skin.axaml、Themes/WinXPSkin.axaml 提供，便于统一切换皮肤  -->
     <Grid>
         <!--  区域导航宿主（仿 Prism 的 Region.RegionName）：内容由 RegionManager 按导航切换  -->
         <ContentControl nav:Region.RegionName="MainRegion" />

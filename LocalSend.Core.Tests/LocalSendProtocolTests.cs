@@ -1,6 +1,7 @@
 using LocalSend.Core;
 using LocalSend.Core.Discovery;
 using LocalSend.Core.Http.DtoV2;
+using Xunit;
 
 namespace LocalSend.Core.Tests;
 

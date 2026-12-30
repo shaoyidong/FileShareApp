@@ -7,7 +7,7 @@
 		<ApplicationManifest>app.manifest</ApplicationManifest>
 		<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
 		<AvaloniaXamlCompilerLogLevel>Diagnostic</AvaloniaXamlCompilerLogLevel>
-		<Version>2.1.0</Version>
+		<Version>2.2.0</Version>
 		<!-- 与 CI 的 AOT 冒烟保持一致：常规构建/分析器阶段也启用 AOT/Trim 检查 -->
 		<IsAotCompatible>true</IsAotCompatible>
 	</PropertyGroup>
@@ -22,21 +22,21 @@
 
 	<PropertyGroup Label="Avalonia">
 		<AvaloniaNameGeneratorAttachDevTools>False</AvaloniaNameGeneratorAttachDevTools>
-		<ApplicationIcon>Assets\logo.ico</ApplicationIcon>
+		<ApplicationIcon>..\FileShare.Presentation\Assets\logo.ico</ApplicationIcon>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<!-- 内置语言包模板：发布后程序会复制到数据目录 i18n/，用户可直接编辑或新增 -->
-		<!--<Content Include="Localization\packs\*.json" CopyToOutputDirectory="PreserveNewest" />-->
-		<EmbeddedResource Include="Localization\packs\*.json" />
 		<!-- 内置主题配色包：发布后程序会复制到数据目录 themes/，用户可直接编辑或新增 -->
 		<EmbeddedResource Include="Themes\packs\*.json" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<AvaloniaResource Include="Assets\**" />
-		<Content Include="Assets\logo.ico" />
+		<AvaloniaResource Include="..\FileShare.Presentation\Assets\**\*.*">
+			<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
+		</AvaloniaResource>
+		<Content Include="..\FileShare.Presentation\Assets\logo.ico" Link="Assets\logo.ico" />
 		<Folder Include="runtimes\linux-arm64\native\" />
 		<Folder Include="runtimes\linux-arm\native\" />
 		<Folder Include="runtimes\osx-arm64\native\" />
@@ -61,44 +61,56 @@
 	-->
 	<PropertyGroup>
 		<_SyncNativeLibArg Condition="'$(SyncNativeLibs)' == 'true'">-Sync</_SyncNativeLibArg>
+		<!-- 单文件/AOT 发布时发布目录里的 .dll/.so/.dylib 都是原生库，追加反向检查以捕获「新依赖带来的新原生库」 -->
+		<_DetectExtraNativeArg Condition="'$(PublishAot)' == 'true' or '$(PublishSingleFile)' == 'true'">-DetectExtra</_DetectExtraNativeArg>
 	</PropertyGroup>
 	<Target Name="CheckNativeLibDrift" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(OS)' == 'Windows_NT' and '$(SkipNativeLibCheck)' != 'true'">
 		<!-- 去掉尾部分隔符：$(PublishDir) 以 "\" 结尾，直接塞进带引号的命令行会把结束引号吃掉。
-		     必须在 Target 内部求值 —— 静态 PropertyGroup 求值时 $(PublishDir) 还没定下来。 -->
+         必须在 Target 内部求值 —— 静态 PropertyGroup 求值时 $(PublishDir) 还没定下来。 -->
 		<PropertyGroup>
 			<_PublishDirForCheck>$(PublishDir.TrimEnd('\'))</_PublishDirForCheck>
 		</PropertyGroup>
-		<Exec WorkingDirectory="$(MSBuildProjectDirectory)" ContinueOnError="WarnAndContinue" Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\Sync-NativeLibs.ps1&quot; -Rid $(RuntimeIdentifier) -PublishDir &quot;$(_PublishDirForCheck)&quot; -NativeDir &quot;$(MSBuildProjectDirectory)\runtimes\$(RuntimeIdentifier)\native&quot; $(_SyncNativeLibArg)" />
-	</Target>	
+		<Exec WorkingDirectory="$(MSBuildProjectDirectory)" ContinueOnError="WarnAndContinue" Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\Sync-NativeLibs.ps1&quot; -Rid $(RuntimeIdentifier) -PublishDir &quot;$(_PublishDirForCheck)&quot; -NativeDir &quot;$(MSBuildProjectDirectory)\runtimes\$(RuntimeIdentifier)\native&quot; $(_SyncNativeLibArg) $(_DetectExtraNativeArg)" />
+	</Target>
 
 	<!-- 定义一个目标，在发布流程的核心步骤之前运行 -->
 	<!--<Target Name="EmbedNativeLibrariesForPublish"  BeforeTargets="IlcCompile">
 		<Message Text="=== 开始为发布嵌入本机库 ===" Importance="high" />
 		<Message Text="当前 RuntimeIdentifier: $(RuntimeIdentifier)" Importance="high" />
 
-		--><!-- 检查目标平台的原生库目录是否存在 --><!--
+		-->
+	<!-- 检查目标平台的原生库目录是否存在 -->
+	<!--
 		<PropertyGroup>
 			<_NativeLibSourceDir>runtimes\$(RuntimeIdentifier)\native</_NativeLibSourceDir>
 		</PropertyGroup>
 
 		<Message Text="正在查找库文件: $(_NativeLibSourceDir)" Importance="high" />
 
-		--><!--<ItemGroup>
-			 --><!--收集该平台原生目录下的所有文件--><!-- 
+		-->
+	<!--<ItemGroup>
+			 -->
+	<!--收集该平台原生目录下的所有文件-->
+	<!-- 
 			<_NativeLibFiles Include="$(_NativeLibSourceDir)\*" />
 
-			 --><!--将找到的每个文件转换为一个 EmbeddedResource 项--><!-- 
+			 -->
+	<!--将找到的每个文件转换为一个 EmbeddedResource 项-->
+	<!-- 
 			<EmbeddedResource Include="@(_NativeLibFiles)">
 				<LogicalName>%(FileName)%(Extension)</LogicalName>
 			</EmbeddedResource>
-		</ItemGroup>--><!--
+		</ItemGroup>-->
+	<!--
 
-		--><!-- 输出找到的文件列表，用于调试 --><!--
+		-->
+	<!-- 输出找到的文件列表，用于调试 -->
+	<!--
 		<Message Text="为 $(RuntimeIdentifier) 嵌入以下文件：" Importance="high" Condition="'@(_NativeLibFiles)' != ''" />
 		<Message Text="  %(_NativeLibFiles.Identity)" Importance="high" Condition="'@(_NativeLibFiles)' != ''" />
 		<Warning Text="未找到平台 '$(RuntimeIdentifier)' 的本机库文件，目录 '$(_NativeLibSourceDir)' 不存在或为空。单文件发布可能失败。" Condition="'@(_NativeLibFiles)' == ''" />
 	</Target>-->
-	
+
 	<ItemGroup>
 		<PackageReference Include="Avalonia" Version="11.3.24" />
 		<PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
@@ -107,24 +119,23 @@
 		<PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
 		<PackageReference Include="Serilog" Version="4.4.2" />
 		<PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1" />
-		<PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
-		<PackageReference Include="Serilog.Sinks.Debug" Version="3.0.1" />
 		<PackageReference Include="MessageBox.Avalonia" Version="3.3.1.1" />
 		<PackageReference Include="VC-LTL" Version="5.3.1" />
 		<PackageReference Include="YY-Thunks" Version="1.2.3" />
+		<!-- 框架层（仿 Prism 精简 AOT 版，NuGet 包：MVVM 基座 / 参数 / 事件 / i18n 机制 + 弹窗 / 区域导航 / loc:Tr / Toast） -->
+		<PackageReference Include="Shyd.Prism.Core" Version="1.1.0" />
+		<PackageReference Include="Shyd.Prism.Avalonia" Version="1.2.0" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\FileShare.Core\FileShare.Core.csproj" />
-		<ProjectReference Include="..\FileShare.Presentation\FileShare.Presentation.csproj" />
+		<ProjectReference Include="..\FileShare.Logging\FileShare.Logging.csproj" />
+    <ProjectReference Include="..\FileShare.Presentation\FileShare.Presentation.csproj" />
 		<!-- LocalSend 互通只通过 FileShare.LocalSend 桥接；不直接引用 LocalSend.Core -->
 		<ProjectReference Include="..\FileShare.LocalSend\FileShare.LocalSend.csproj" />
-		<!-- 框架层（仿 Prism 精简 AOT 版，NuGet 包：MVVM 基座 / 参数 / 事件 / i18n 机制 + 弹窗 / 区域导航 / loc:Tr / Toast） -->
-		<PackageReference Include="Shyd.Prism.Core" Version="1.1.0" />
-		<PackageReference Include="Shyd.Prism.Avalonia" Version="1.1.0" />
 	</ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="FileShare.Desktop.Tests" />
-  </ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="FileShare.Desktop.Tests" />
+	</ItemGroup>
 </Project>

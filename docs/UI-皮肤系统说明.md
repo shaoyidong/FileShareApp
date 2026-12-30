@@ -21,16 +21,16 @@
 
 ```
 Views/*.axaml            ← 只写布局 + 语义化 Classes（panel / card / toolbar / h1 / muted ...）
-Themes/Win7.axaml        ← Win7 Aero：渐变按钮、1px 描边、Segoe UI、方角
-Themes/WinXP.axaml       ← XP Luna Blue：蓝色渐变工具栏 + 白字、米色窗体、深蓝默认按钮、绿色进度条
-Themes/WinXPOlive.axaml  ← XP Luna Olive：橄榄绿渐变、米色
+Themes/Win7Skin.axaml        ← Win7 Aero：渐变按钮、1px 描边、Segoe UI、方角
+Themes/WinXPSkin.axaml       ← XP Luna Blue：蓝色渐变工具栏 + 白字、米色窗体、深蓝默认按钮、绿色进度条
+Themes/WinXPOliveSkin.axaml  ← XP Luna Olive：橄榄绿渐变、米色
 Services/ThemeService    ← 运行期替换 Application.Styles 里的皮肤 StyleInclude
 Core/Services/AppSettings.Skin ← 持久化用户选择
 ```
 
 ## 4. 运行机制
 
-1. `App.axaml` 先加载 `SimpleTheme` + 默认皮肤 `Themes/Win7.axaml`。
+1. `App.axaml` 先加载 `SimpleTheme` + 默认皮肤 `Themes/Win7Skin.axaml`。
 2. `App.Initialize()`（窗口创建前）按设置调用 `IThemeService.Apply(settings.Skin)`。
 3. `ThemeService.Apply`：从 `Application.Styles` 移除旧皮肤的 `StyleInclude`，再添加新皮肤的；样式挂载即生效，**无需重启**。
 4. 设置页三个 `RadioButton` 双向绑定 `IsWin7Skin` / `IsWinXPSkin` / `IsWinXPOliveSkin`，点选即应用并写入设置文件。
@@ -74,7 +74,7 @@ Core/Services/AppSettings.Skin ← 持久化用户选择
 
 ## 7. 新增一套皮肤（3 步）
 
-1. 复制 `Themes/WinXP.axaml` → `Themes/Win10.axaml`，改调色板与字体（**Classes 一个都不能少**）。
+1. 复制 `Themes/WinXPSkin.axaml` → `Themes/Win10.axaml`，改调色板与字体（**Classes 一个都不能少**）。
 2. `FileShare.Core/Services/AppSettings.cs` 的 `AppSkin` 末尾加枚举值（保持向后兼容）。
 3. `FileShare.Desktop/Services/ThemeService.cs` 的 `SkinFiles` 字典加一行；`SettingsViewModel` 里照抄 `IsWinXPSkin` 加一个 `IsWin10Skin` 并在 `SettingsView.axaml` 加一个 `RadioButton`。
 

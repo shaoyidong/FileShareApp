@@ -6,13 +6,24 @@
     xmlns:fonts="clr-namespace:FileShare.Presentation;assembly=FileShare.Presentation"
     xmlns:helpers="clr-namespace:FileShare.Mobile.Helpers"
     xmlns:loc="clr-namespace:FileShare.Mobile.Localization"
-    xmlns:pres="clr-namespace:FileShare.Presentation;assembly=FileShare.Presentation"
+    xmlns:pres="clr-namespace:FileShare.Presentation.ViewModels;assembly=FileShare.Presentation"
     xmlns:vm="clr-namespace:FileShare.Mobile.ViewModels"
     x:DataType="vm:HistoryViewModel"
     Shell.NavBarIsVisible="False"
     BackgroundColor="{AppThemeBinding Light={StaticResource PageBackgroundLight}, Dark={StaticResource PageBackgroundDark}}">
 
-    <Grid RowDefinitions="Auto,*">
+    <ContentPage.Resources>
+        <Style x:Key="HistoryFilterButton" TargetType="Button">
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="HeightRequest" Value="34" />
+            <Setter Property="CornerRadius" Value="17" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+        </Style>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*">
 
         <!--  顶部标题栏  -->
         <Grid Grid.Row="0" Padding="20,14,16,6" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
@@ -22,7 +33,7 @@
                     FontSize="28"
                     LineHeight="1.3"
                     Padding="0,2,0,4"
-                    Text="{loc:Tr 历史}"
+                    Text="{loc:Tr 传输历史}"
                     TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
                 <Label
                     FontSize="13"
@@ -53,16 +64,86 @@
             </Border>
         </Grid>
 
+        <!--  方向筛选：全部 / 仅接收 / 仅发送  -->
+        <HorizontalStackLayout
+            Grid.Row="1"
+            Padding="20,2,20,4"
+            Spacing="8">
+            <Button
+                Style="{StaticResource HistoryFilterButton}"
+                Command="{Binding ShowAllCommand}"
+                Text="{loc:Tr 全部}">
+                <Button.Triggers>
+                    <DataTrigger
+                        Binding="{Binding IsAllFilter}"
+                        TargetType="Button"
+                        Value="False">
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                    </DataTrigger>
+                    <DataTrigger
+                        Binding="{Binding IsAllFilter}"
+                        TargetType="Button"
+                        Value="True">
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+            <Button
+                Style="{StaticResource HistoryFilterButton}"
+                Command="{Binding ShowReceivedCommand}"
+                Text="{loc:Tr 仅接收}">
+                <Button.Triggers>
+                    <DataTrigger
+                        Binding="{Binding IsReceivedFilter}"
+                        TargetType="Button"
+                        Value="False">
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                    </DataTrigger>
+                    <DataTrigger
+                        Binding="{Binding IsReceivedFilter}"
+                        TargetType="Button"
+                        Value="True">
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+            <Button
+                Style="{StaticResource HistoryFilterButton}"
+                Command="{Binding ShowSentCommand}"
+                Text="{loc:Tr 仅发送}">
+                <Button.Triggers>
+                    <DataTrigger
+                        Binding="{Binding IsSentFilter}"
+                        TargetType="Button"
+                        Value="False">
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource PrimaryTintLight}, Dark={StaticResource PrimaryTintDark}}" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                    </DataTrigger>
+                    <DataTrigger
+                        Binding="{Binding IsSentFilter}"
+                        TargetType="Button"
+                        Value="True">
+                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
+        </HorizontalStackLayout>
+
         <!--  历史列表  -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="2">
             <RefreshView
                 Command="{Binding RefreshCommand}"
                 IsRefreshing="{Binding IsRefreshing}"
                 IsVisible="{Binding ShowHistoryContent}">
                 <CollectionView
                     Margin="20,8,20,0"
-                    ItemSizingStrategy="MeasureAllItems"
-                    ItemsSource="{Binding ReceiveHistory}"
+                    ItemSizingStrategy="MeasureFirstItem"
+                    ItemsSource="{Binding HistoryItems}"
                     RemainingItemsThreshold="5"
                     RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
                 <CollectionView.ItemTemplate>
@@ -88,7 +169,7 @@
                                         <Image
                                             HorizontalOptions="Center"
                                             IsVisible="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}, ConverterParameter=isImage}"
-                                            Source="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}}"
+                                            Source="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}, ConverterParameter=preview}"
                                             VerticalOptions="Center" />
                                         <Label
                                             FontFamily="{x:Static fonts:FluentUI.FontFamily}"
@@ -96,7 +177,7 @@
                                             HorizontalOptions="Center"
                                             HorizontalTextAlignment="Center"
                                             IsVisible="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}, ConverterParameter=isIcon}"
-                                            Text="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}}"
+                                            Text="{Binding ., Converter={helpers:FileTypeToImageSourceConverter}, ConverterParameter=glyph}"
                                             TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
                                             VerticalOptions="Center"
                                             VerticalTextAlignment="Center" />
@@ -107,6 +188,31 @@
                                     Grid.Column="1"
                                     Spacing="3"
                                     VerticalOptions="Center">
+                                    <!--  第一行：发送 / 接收 + 已完成 / 已取消·原因  -->
+                                    <HorizontalStackLayout Spacing="6">
+                                        <Label
+                                            FontSize="12"
+                                            Text="{Binding DirectionText}"
+                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                            VerticalOptions="Center" />
+                                        <Label
+                                            FontSize="12"
+                                            LineBreakMode="TailTruncation"
+                                            MaxLines="1"
+                                            Text="{Binding StatusDetailText}"
+                                            TextColor="{StaticResource ErrorColor}"
+                                            VerticalOptions="Center">
+                                            <Label.Triggers>
+                                                <DataTrigger
+                                                    Binding="{Binding IsSuccess}"
+                                                    TargetType="Label"
+                                                    Value="True">
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                                </DataTrigger>
+                                            </Label.Triggers>
+                                        </Label>
+                                    </HorizontalStackLayout>
+                                    <!--  第二行：文件名 / 文本预览  -->
                                     <Label
                                         FontAttributes="Bold"
                                         FontSize="15"
@@ -114,28 +220,13 @@
                                         MaxLines="1"
                                         Text="{Binding DisplayTitle}"
                                         TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
-                                    <HorizontalStackLayout Spacing="8">
-                                        <Label
-                                            FontSize="12"
-                                            Text="{Binding CreatedAtLocal, StringFormat='{0:yyyy/M/d HH:mm}'}"
-                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                        <Label
-                                            FontSize="12"
-                                            IsVisible="{Binding IsMessage, Converter={StaticResource InvertedBool}}"
-                                            Text="{Binding FileSize, Converter={helpers:FileSizeToFormatFileSizeConverter}}"
-                                            TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
-                                    </HorizontalStackLayout>
+                                    <!--  第三行：时间 · 大小 · 对端设备名  -->
                                     <Label
                                         FontSize="12"
                                         LineBreakMode="TailTruncation"
                                         MaxLines="1"
-                                        Text="{Binding SenderText}"
-                                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                    <Label
-                                        FontSize="12"
-                                        IsVisible="{Binding HasError}"
-                                        Text="{Binding ErrorMessage}"
-                                        TextColor="{StaticResource ErrorColor}" />
+                                        Text="{Binding MetaText}"
+                                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                                 </VerticalStackLayout>
 
                                 <Button
@@ -176,18 +267,21 @@
                         <Label
                             FontSize="13"
                             HorizontalTextAlignment="Center"
-                            Text="{loc:Tr 接收完成的文件会显示在这里}"
+                            Text="{loc:Tr 接收和发送的文件会显示在这里}"
                             TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
                     </VerticalStackLayout>
                 </CollectionView.EmptyView>
             </CollectionView>
             </RefreshView>
 
-            <ActivityIndicator
-                HorizontalOptions="Center"
-                IsRunning="{Binding ShowInitialLoading}"
-                IsVisible="{Binding ShowInitialLoading}"
-                VerticalOptions="Center" />
+            <Grid
+                BackgroundColor="{AppThemeBinding Light={StaticResource PageBackgroundLight}, Dark={StaticResource PageBackgroundDark}}"
+                IsVisible="{Binding IsLoading}">
+                <ActivityIndicator
+                    HorizontalOptions="Center"
+                    IsRunning="{Binding IsLoading}"
+                    VerticalOptions="Center" />
+            </Grid>
         </Grid>
     </Grid>
 </ContentPage>

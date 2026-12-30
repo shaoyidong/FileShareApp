@@ -1,3 +1,4 @@
+using FileShare.Presentation.Services;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -9,10 +10,12 @@ using FileShare.Core.Models;
 using FileShare.Core.Services;
 using FileShare.LocalSend;
 using FileShare.Presentation;
+using FileShare.Presentation.Helpers;
 using FileShare.Mobile.Localization;
 using FileShare.Mobile.Messages;
 using FileShare.Mobile.Services;
 using Microsoft.Extensions.Logging;
+using FileShare.Presentation.ViewModels;
 
 namespace FileShare.Mobile.ViewModels;
 
@@ -56,10 +59,11 @@ public class TransferListViewModel : TransferListViewModelBase
         IAppSettingsService settingsService,
         DeviceListViewModel deviceList,
         IMobileShellContext shell,
+        UiThreadDispatcher uiDispatcher,
         string localDeviceId,
         ILogger<TransferListViewModel> logger,
         ILocalSendInteropHost? localSendHost = null)
-        : base(serviceManager, shell, localDeviceId, logger)
+        : base(serviceManager, shell, uiDispatcher, localDeviceId, logger)
     {
         _alertService = alertService;
         _foregroundService = foregroundService;
@@ -89,7 +93,7 @@ public class TransferListViewModel : TransferListViewModelBase
     /// <summary>接收确认框里展示保存目录：固定目录优先，否则说明自动归类的目标分类。</summary>
     private string GetSaveDirectoryHint(string fileName)
     {
-        var fixedDirectory = _settingsService.Current.SaveDirectory;
+        var fixedDirectory = GetFixedSaveDirectory();
         if (!string.IsNullOrWhiteSpace(fixedDirectory))
         {
             return L.F("指定目录（{0}）", fixedDirectory);
@@ -119,10 +123,23 @@ public class TransferListViewModel : TransferListViewModelBase
         return L.Get("下载（Download）");
     }
 
+    /// <summary>
+    /// Android 不申请所有文件访问权限：接收先落到应用专属暂存目录，校验完成后由
+    /// <see cref="AndroidDirectoryService"/> 通过 MediaStore 发布到公共分类目录，忽略历史遗留的自定义目录。
+    /// </summary>
+    private string? GetFixedSaveDirectory()
+    {
+#if ANDROID
+        return null;
+#else
+        return _settingsService.Current.SaveDirectory;
+#endif
+    }
+
     /// <summary>LocalSend 互通层上报的传输状态 → 首页传输列表。</summary>
     private void OnLocalSendTransfer(ExternalTransferUpdate update)
     {
-        Shell.RunOnUiThread(() =>
+        UiDispatcher.Run(() =>
         {
             try
             {
@@ -216,7 +233,7 @@ public class TransferListViewModel : TransferListViewModelBase
                 return;
             }
 
-            ServiceManager.HandleTransferRequest(viewModel.TransferId, true, _settingsService.Current.SaveDirectory);
+            ServiceManager.HandleTransferRequest(viewModel.TransferId, true, GetFixedSaveDirectory());
             Shell.StatusMessage = L.F("开始接收文件: {0}", viewModel.FileName ?? string.Empty);
             Logger.LogInformation("开始接收文件: {FileName}", viewModel.FileName);
         }
@@ -243,10 +260,10 @@ public class TransferListViewModel : TransferListViewModelBase
     }
 
     private Task RemoveTransfer(FileTransferViewModel? viewModel) =>
-        RemoveTransferAsync(viewModel, () => _alertService.DisplayAlertAsync(
+        RemoveTransferAsync(viewModel, () => _alertService.ShowConfirmationAsync(
             L.Get("确认移除"),
             L.Get("正在传输中，确定要移除吗？"),
-            L.Get("确定"), L.Get("取消")));
+            MessageBoxIcon.Question));
 
     /// <summary>把文本消息全文复制到系统剪贴板。</summary>
     private async Task CopyMessageAsync(FileTransferViewModel? item)
@@ -281,7 +298,7 @@ public class TransferListViewModel : TransferListViewModelBase
             Logger.LogWarning(ex, "启动前台服务失败（接收流程继续）");
         }
 
-        Shell.RunOnUiThread(async () =>
+        UiDispatcher.Run(async () =>
         {
             var transferViewModel = AddTransfer(info);
 
@@ -296,9 +313,10 @@ public class TransferListViewModel : TransferListViewModelBase
                 {
                     // 发送者名称优先用对端在协议里声明的名称，其次查设备列表，最后回退 ID
                     var senderName = _deviceList.ResolveDeviceName(info.SenderId, info.SenderDeviceName);
-                    var copy = await _alertService.DisplayAlertAsync(
+                    var copy = await _alertService.ShowConfirmationAsync(
                         L.Get("收到文本消息"),
                         L.F("来自 {0}\n\n{1}", senderName, info.MessageText),
+                        MessageBoxIcon.Information,
                         L.Get("复制"),
                         L.Get("关闭"));
                     if (copy)
@@ -327,11 +345,12 @@ public class TransferListViewModel : TransferListViewModelBase
                 var senderName = _deviceList.ResolveDeviceName(info.SenderId, info.SenderDeviceName);
 
                 // 原生模态确认框（未固定保存目录时告知会自动归到哪个分类目录）
-                var accepted = await _alertService.DisplayAlertAsync(
+                var accepted = await _alertService.ShowConfirmationAsync(
                     L.Get("接收文件"),
                     L.F("来自 {0} 的文件\n\n{1}\n{2}\n将保存到：{3}",
                         senderName, info.FileName, transferViewModel.FormattedFileSize,
                         GetSaveDirectoryHint(info.FileName)),
+                    MessageBoxIcon.Question,
                     L.Get("接收"), L.Get("拒绝")).ConfigureAwait(true);
 
                 if (accepted)
