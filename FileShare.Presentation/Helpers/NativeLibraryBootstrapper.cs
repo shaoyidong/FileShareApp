@@ -17,7 +17,7 @@ namespace FileShare.Presentation.Helpers;
 /// 必须在 DI、日志与 MewUI 初始化之前调用。
 /// <para>
 /// NativeAOT 单文件发布产物本身不携带独立的原生库文件（SQLite 等），因此参照 FileShare.Desktop 的做法：
-/// 构建时由 csproj 把 <c>runtimes\$(RuntimeIdentifier)\native\*</c> 以宽松资源名的形式嵌入程序集，
+/// 构建时由 csproj 把该 RID 的 NuGet 原生库（<c>@(NativeCopyLocalItems)</c>）以宽松资源名的形式嵌入程序集，
 /// 运行时在这里解压到用户数据目录（不污染程序安装目录，也不怕临时目录被清理）并动态加载。
 /// Linux 下 SQLite 走系统 libsqlite3.so.0 的软链接（见 <see cref="SqliteLibraryLinker"/>）。
 /// </para>

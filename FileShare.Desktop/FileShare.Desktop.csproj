@@ -37,79 +37,24 @@
 			<Link>Assets\%(RecursiveDir)%(Filename)%(Extension)</Link>
 		</AvaloniaResource>
 		<Content Include="..\FileShare.Presentation\Assets\logo.ico" Link="Assets\logo.ico" />
-		<Folder Include="runtimes\linux-arm64\native\" />
-		<Folder Include="runtimes\linux-arm\native\" />
-		<Folder Include="runtimes\osx-arm64\native\" />
-		<Folder Include="runtimes\osx-x64\native\" />
-		<Folder Include="runtimes\win-arm64\native\" />
-		<Folder Include="runtimes\win-arm\native\" />
-		<Folder Include="runtimes\win-x86\native\" />
-	</ItemGroup>
-
-	<ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
-		<EmbeddedResource Include="runtimes\$(RuntimeIdentifier)\native\*">
-			<LogicalName>%(FileName)%(Extension)</LogicalName>
-		</EmbeddedResource>
 	</ItemGroup>
 
 	<!--
-		原生库漂移检查：应用的原生库以嵌入资源形式打进 exe（源头是 runtimes\<rid>\native\），
-		而 publish 还会把 NuGet 包里的同名原生库复制到发布目录，两者容易悄悄不一致
-		（曾出现发布产物 SQLite 3.53.4、native 目录仍是 3.50.4 的情况）。
-		发布结束后比对哈希：默认只提示，加 -p:SyncNativeLibs=true 时自动用发布产物覆盖 native 目录。
-		脚本仅依赖 PowerShell，非 Windows 宿主跳过（发布在哪种机器上做都可以，只是不检查）。
+		原生库按平台（RID）嵌入程序集：源头是 NuGet 包解析出的该 RID 原生库（ResolvePackageAssets 产出的
+		NativeCopyLocalItems，如 SkiaSharp / HarfBuzzSharp / Avalonia.Angle.Windows.Natives / SQLitePCLRaw
+		包自带的 runtimes/<rid>/native/*），这些二进制不再提交进仓库（见 .gitignore 的 **/runtimes/）。
+		以「纯文件名」作为资源名嵌入，运行时由 NativeLibraryBootstrapper 解压到数据目录 native/ 并动态加载，
+		因此 AOT 单文件发布目录只需要一个 exe，不再附带原生库文件。
 	-->
-	<PropertyGroup>
-		<_SyncNativeLibArg Condition="'$(SyncNativeLibs)' == 'true'">-Sync</_SyncNativeLibArg>
-		<!-- 单文件/AOT 发布时发布目录里的 .dll/.so/.dylib 都是原生库，追加反向检查以捕获「新依赖带来的新原生库」 -->
-		<_DetectExtraNativeArg Condition="'$(PublishAot)' == 'true' or '$(PublishSingleFile)' == 'true'">-DetectExtra</_DetectExtraNativeArg>
-	</PropertyGroup>
-	<Target Name="CheckNativeLibDrift" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(OS)' == 'Windows_NT' and '$(SkipNativeLibCheck)' != 'true'">
-		<!-- 去掉尾部分隔符：$(PublishDir) 以 "\" 结尾，直接塞进带引号的命令行会把结束引号吃掉。
-         必须在 Target 内部求值 —— 静态 PropertyGroup 求值时 $(PublishDir) 还没定下来。 -->
-		<PropertyGroup>
-			<_PublishDirForCheck>$(PublishDir.TrimEnd('\'))</_PublishDirForCheck>
-		</PropertyGroup>
-		<Exec WorkingDirectory="$(MSBuildProjectDirectory)" ContinueOnError="WarnAndContinue" Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\Sync-NativeLibs.ps1&quot; -Rid $(RuntimeIdentifier) -PublishDir &quot;$(_PublishDirForCheck)&quot; -NativeDir &quot;$(MSBuildProjectDirectory)\runtimes\$(RuntimeIdentifier)\native&quot; $(_SyncNativeLibArg) $(_DetectExtraNativeArg)" />
-	</Target>
-
-	<!-- 定义一个目标，在发布流程的核心步骤之前运行 -->
-	<!--<Target Name="EmbedNativeLibrariesForPublish"  BeforeTargets="IlcCompile">
-		<Message Text="=== 开始为发布嵌入本机库 ===" Importance="high" />
-		<Message Text="当前 RuntimeIdentifier: $(RuntimeIdentifier)" Importance="high" />
-
-		-->
-	<!-- 检查目标平台的原生库目录是否存在 -->
-	<!--
-		<PropertyGroup>
-			<_NativeLibSourceDir>runtimes\$(RuntimeIdentifier)\native</_NativeLibSourceDir>
-		</PropertyGroup>
-
-		<Message Text="正在查找库文件: $(_NativeLibSourceDir)" Importance="high" />
-
-		-->
-	<!--<ItemGroup>
-			 -->
-	<!--收集该平台原生目录下的所有文件-->
-	<!-- 
-			<_NativeLibFiles Include="$(_NativeLibSourceDir)\*" />
-
-			 -->
-	<!--将找到的每个文件转换为一个 EmbeddedResource 项-->
-	<!-- 
-			<EmbeddedResource Include="@(_NativeLibFiles)">
+	<Target Name="EmbedNativeLibraries" BeforeTargets="AssignTargetPaths" Condition="'$(RuntimeIdentifier)' != ''">
+		<ItemGroup>
+			<EmbeddedResource Include="@(NativeCopyLocalItems)">
 				<LogicalName>%(FileName)%(Extension)</LogicalName>
 			</EmbeddedResource>
-		</ItemGroup>-->
-	<!--
-
-		-->
-	<!-- 输出找到的文件列表，用于调试 -->
-	<!--
-		<Message Text="为 $(RuntimeIdentifier) 嵌入以下文件：" Importance="high" Condition="'@(_NativeLibFiles)' != ''" />
-		<Message Text="  %(_NativeLibFiles.Identity)" Importance="high" Condition="'@(_NativeLibFiles)' != ''" />
-		<Warning Text="未找到平台 '$(RuntimeIdentifier)' 的本机库文件，目录 '$(_NativeLibSourceDir)' 不存在或为空。单文件发布可能失败。" Condition="'@(_NativeLibFiles)' == ''" />
-	</Target>-->
+		</ItemGroup>
+		<Message Text="为 $(RuntimeIdentifier) 嵌入 NuGet 原生库: @(NativeCopyLocalItems->'%(Filename)%(Extension)', ', ')" Importance="high" />
+		<Warning Text="未找到平台 '$(RuntimeIdentifier)' 的 NuGet 原生库（NativeCopyLocalItems 为空），单文件发布将缺少原生库。" Condition="'@(NativeCopyLocalItems)' == ''" />
+	</Target>
 
 	<ItemGroup>
 		<PackageReference Include="Avalonia" Version="11.3.24" />

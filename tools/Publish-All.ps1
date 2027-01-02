@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    一键发布 FileShare 桌面端与 Android 移动端：统一编译、同步 native 库、重命名并汇总产物。
+    一键发布 FileShare 桌面端与 Android 移动端：统一编译、重命名并汇总产物。
 
 .DESCRIPTION
     覆盖以下 9 个发布目标（项目发布配置以各自 pubxml / Linux 脚本 / Android 工程配置为准）：
@@ -11,14 +11,9 @@
       MewUI     Linux   : tools/publish-linux-aot-mewui.sh（通过 WSL 调用）
       Mobile    Android : Release 带签名 APK（arm64-v8a + armeabi-v7a，使用项目内 keystore）
 
-    每次桌面端发布完成后都会用 tools/Sync-NativeLibs.ps1 比对「发布产物里的原生库」与
-    runtimes/<rid>/native 中参与嵌入的副本：
-      - 两者一致：当前发布产物即最终产物；
-      - 两者不一致：先把发布产物里的新原生库同步回 runtimes/<rid>/native，
-        再重新发布一次，确保最终 exe 真正嵌入的是最新原生库。
-
-    原生库以嵌入资源形式打进 exe，运行时由程序自行解压到数据目录，所以最终只复制
-    单个可执行文件到统一输出目录，并按平台重命名；Android 目标复制签名后的单 APK。
+    原生库由各项目在构建时直接从 NuGet 包解析并嵌入 exe（csproj 的 EmbedNativeLibraries target，
+    仓库里不再保存 runtimes 副本，也不需要发布后同步校验）。运行时由程序自行解压到数据目录，
+    所以最终只复制单个可执行文件到统一输出目录，并按平台重命名；Android 目标复制签名后的单 APK。
 
     运行 Android 目标需要 Android SDK 与 JDK 17+：优先读取 ANDROID_HOME / ANDROID_SDK_ROOT /
     JAVA_HOME，其次自动探测 Visual Studio 的 Android 配置及常见安装路径。
@@ -71,7 +66,6 @@ $allTargets = @(
         TargetFramework = 'net10.0-windows'
         Rid             = 'win-x64'
         PublishDir      = 'FileShare.Desktop\bin\Release\net10.0\publish\win-x64'
-        NativeDir       = 'FileShare.Desktop\runtimes\win-x64\native'
         Executable      = 'FileShare.Desktop.exe'
         OutputName      = 'FileShare.Desktop_win_x64.exe'
     },
@@ -84,7 +78,6 @@ $allTargets = @(
         TargetFramework = 'net10.0-windows'
         Rid             = 'win-x86'
         PublishDir      = 'FileShare.Desktop\bin\Release\net10.0\publish\win-x86'
-        NativeDir       = 'FileShare.Desktop\runtimes\win-x86\native'
         Executable      = 'FileShare.Desktop.exe'
         OutputName      = 'FileShare.Desktop_win_x86.exe'
     },
@@ -97,7 +90,6 @@ $allTargets = @(
         TargetFramework = 'net10.0-windows'
         Rid             = 'win-x64'
         PublishDir      = 'FileShare.Desktop.MewUI\bin\Release\net10.0\publish\win-x64'
-        NativeDir       = 'FileShare.Desktop.MewUI\runtimes\win-x64\native'
         Executable      = 'FileShare.Desktop.MewUI.exe'
         OutputName      = 'FileShare.Desktop.MewUI_win_x64.exe'
     },
@@ -110,7 +102,6 @@ $allTargets = @(
         TargetFramework = 'net10.0-windows'
         Rid             = 'win-x64'
         PublishDir      = 'FileShare.Desktop.MewUI\bin\Release\net10.0\publish\win-x64-gdi'
-        NativeDir       = 'FileShare.Desktop.MewUI\runtimes\win-x64\native'
         Executable      = 'FileShare.Desktop.MewUI.exe'
         OutputName      = 'FileShare.Desktop.MewUI_win_x64_gdi.exe'
     },
@@ -123,7 +114,6 @@ $allTargets = @(
         TargetFramework = 'net10.0-windows'
         Rid             = 'win-x86'
         PublishDir      = 'FileShare.Desktop.MewUI\bin\Release\net10.0\publish\win-x86'
-        NativeDir       = 'FileShare.Desktop.MewUI\runtimes\win-x86\native'
         Executable      = 'FileShare.Desktop.MewUI.exe'
         OutputName      = 'FileShare.Desktop.MewUI_win_x86.exe'
     },
@@ -136,7 +126,6 @@ $allTargets = @(
         TargetFramework = 'net10.0-windows'
         Rid             = 'win-x86'
         PublishDir      = 'FileShare.Desktop.MewUI\bin\Release\net10.0\publish\win-x86-gdi'
-        NativeDir       = 'FileShare.Desktop.MewUI\runtimes\win-x86\native'
         Executable      = 'FileShare.Desktop.MewUI.exe'
         OutputName      = 'FileShare.Desktop.MewUI_win_x86_gdi.exe'
     },
@@ -148,7 +137,6 @@ $allTargets = @(
         BashScript      = 'tools/publish-linux-aot.sh'
         Rid             = 'linux-x64'
         PublishDir      = 'FileShare.Desktop\bin\Release\net10.0\publish\linux-x64'
-        NativeDir       = 'FileShare.Desktop\runtimes\linux-x64\native'
         Executable      = 'FileShare.Desktop'
         OutputName      = 'FileShare.Desktop_linux_x64_glibc2_27'
     },
@@ -160,7 +148,6 @@ $allTargets = @(
         BashScript      = 'tools/publish-linux-aot-mewui.sh'
         Rid             = 'linux-x64'
         PublishDir      = 'FileShare.Desktop.MewUI\bin\Release\net10.0\publish\linux-x64'
-        NativeDir       = 'FileShare.Desktop.MewUI\runtimes\linux-x64\native'
         Executable      = 'FileShare.Desktop.MewUI'
         OutputName      = 'FileShare.Desktop.MewUI_linux_x64_glibc2_27'
     },
@@ -207,18 +194,6 @@ function Get-FileSha256 {
     finally {
         $sha.Dispose()
     }
-}
-
-function Get-DirectoryHash {
-    param([string]$Directory)
-    if (-not (Test-Path -LiteralPath $Directory)) {
-        return ''
-    }
-    $parts = @()
-    foreach ($file in (Get-ChildItem -LiteralPath $Directory -File | Sort-Object Name)) {
-        $parts += ($file.Name.ToLowerInvariant() + '=' + (Get-FileSha256 $file.FullName))
-    }
-    return ($parts -join ';')
 }
 
 function Invoke-Native {
@@ -495,82 +470,45 @@ function Publish-Target {
 
     $projectPath = Resolve-RepoPath $Target.Project
     $publishDir = Resolve-RepoPath $Target.PublishDir
-    $nativeDir = Resolve-RepoPath $Target.NativeDir
     if (-not (Test-Path -LiteralPath $projectPath)) {
         throw "找不到项目文件: $projectPath"
     }
-    if (-not (Test-Path -LiteralPath $nativeDir)) {
-        throw "找不到 native 库目录: $nativeDir"
-    }
 
-    $syncScript = Join-Path $PSScriptRoot 'Sync-NativeLibs.ps1'
-    if (-not (Test-Path -LiteralPath $syncScript)) {
-        throw "找不到 native 同步脚本: $syncScript"
-    }
+    Write-Log "==== $($Target.Label) ===="
+    Reset-PublishDir $publishDir
 
-    # 最多 3 轮：若发布产物里的原生库比仓库里的新，同步后必须再发布一次才能嵌入 exe。
-    for ($attempt = 1; $attempt -le 3; $attempt++) {
-        Write-Log "==== $($Target.Label) | 第 $attempt 次发布 ===="
-        Reset-PublishDir $publishDir
-
-        if ($Target.Kind -eq 'Windows') {
-            $dotnetArgs = @(
-                'publish', $projectPath,
-                '-c', 'Release',
-                '-f', $Target.TargetFramework,
-                # 必须把 -r 作为全局属性传入：pubxml 里的 RuntimeIdentifier 在项目 ItemGroup 之后才导入，
-                # 否则 csproj 中 Condition="'$(RuntimeIdentifier)' != ''" 的原生库 EmbeddedResource 不会生效。
-                '-r', $Target.Rid,
-                ('-p:PublishProfile=' + $Target.Profile),
-                '-p:SkipNativeLibCheck=true',
-                '--nologo',
-                '-v:minimal'
-            )
-            $code = Invoke-Native 'dotnet' $dotnetArgs $Target.Label
-            if ($code -ne 0) {
-                throw "$($Target.Label) 发布失败，dotnet 退出码 $code。详见日志: $LogPath"
-            }
-        }
-        else {
-            $wslRoot = Get-WslRepoRoot
-            $wslScript = $wslRoot + '/' + ($Target.BashScript -replace '\\', '/')
-            $code = Invoke-Native 'wsl.exe' @('bash', $wslScript, '--publish-only') "$($Target.Label) (WSL)"
-            if ($code -ne 0) {
-                throw "$($Target.Label) 发布失败，WSL 退出码 $code。详见日志: $LogPath"
-            }
-        }
-
-        $exePath = Join-Path $publishDir $Target.Executable
-        if (-not (Test-Path -LiteralPath $exePath)) {
-            throw "发布命令已结束，但找不到预期产物: $exePath"
-        }
-
-        $before = Get-DirectoryHash $nativeDir
-        $syncArgs = @(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass',
-            '-File', $syncScript,
-            '-Rid', $Target.Rid,
-            '-PublishDir', $publishDir,
-            '-NativeDir', $nativeDir,
-            '-Sync', '-DetectExtra'
+    if ($Target.Kind -eq 'Windows') {
+        $dotnetArgs = @(
+            'publish', $projectPath,
+            '-c', 'Release',
+            '-f', $Target.TargetFramework,
+            # 必须把 -r 作为全局属性传入：pubxml 里的 RuntimeIdentifier 在项目 ItemGroup 之后才导入，
+            # 否则 csproj 中 Condition="'$(RuntimeIdentifier)' != ''" 的原生库嵌入 Target 不会生效。
+            '-r', $Target.Rid,
+            ('-p:PublishProfile=' + $Target.Profile),
+            '--nologo',
+            '-v:minimal'
         )
-        $code = Invoke-Native 'powershell.exe' $syncArgs "$($Target.Label) native 库校验/同步"
+        $code = Invoke-Native 'dotnet' $dotnetArgs $Target.Label
         if ($code -ne 0) {
-            throw "$($Target.Label) native 库同步失败，Sync-NativeLibs 退出码 $code。详见日志: $LogPath"
+            throw "$($Target.Label) 发布失败，dotnet 退出码 $code。详见日志: $LogPath"
         }
-
-        $after = Get-DirectoryHash $nativeDir
-        if ($before -eq $after) {
-            Write-Log "$($Target.Label) native 库已是最新，产物: $exePath"
-            return $exePath
-        }
-
-        if ($attempt -lt 3) {
-            Write-Log "$($Target.Label) 的 runtimes\$($Target.Rid)\native 不是最新，已从发布产物同步；重新发布以嵌入最新原生库..." 'WARN'
+    }
+    else {
+        $wslRoot = Get-WslRepoRoot
+        $wslScript = $wslRoot + '/' + ($Target.BashScript -replace '\\', '/')
+        $code = Invoke-Native 'wsl.exe' @('bash', $wslScript, '--publish-only') "$($Target.Label) (WSL)"
+        if ($code -ne 0) {
+            throw "$($Target.Label) 发布失败，WSL 退出码 $code。详见日志: $LogPath"
         }
     }
 
-    throw "$($Target.Label) native 库连续同步 3 次后仍发生变化，停止发布"
+    $exePath = Join-Path $publishDir $Target.Executable
+    if (-not (Test-Path -LiteralPath $exePath)) {
+        throw "发布命令已结束，但找不到预期产物: $exePath"
+    }
+    Write-Log "$($Target.Label) 发布完成，产物: $exePath"
+    return $exePath
 }
 
 try {

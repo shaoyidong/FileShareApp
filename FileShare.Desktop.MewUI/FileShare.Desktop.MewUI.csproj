@@ -29,33 +29,20 @@
 	</ItemGroup>
 
 	<!--
-    原生库按平台（RID）嵌入程序集：源头是 runtimes\<rid>\native\*（SQLite e_sqlite3 等）。
-    以「纯文件名」作为资源名嵌入，运行时由 NativeLibraryBootstrapper 解压到数据目录 native/ 并动态加载，
-    因此 AOT 单文件发布目录只需要一个 exe，不再附带原生库文件。
-    Linux 下 libe_sqlite3.so 不直接使用，由 SqliteLibraryLinker 改成指向系统 libsqlite3.so.0 的软链接。
-  -->
-	<ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
-		<EmbeddedResource Include="runtimes\$(RuntimeIdentifier)\native\*">
-			<LogicalName>%(FileName)%(Extension)</LogicalName>
-		</EmbeddedResource>
-	</ItemGroup>
-
-	<!-- 发布结束后比对哈希：默认只提示（[native-sync] 行），加 -p:SyncNativeLibs=true 时自动用发布产物覆盖 runtimes\<rid>\native。
-       与 FileShare.Desktop 共用同一个 tools\Sync-NativeLibs.ps1 脚本：发布目录里的原生库来自 NuGet 包，
-       参与嵌入的是 runtimes 目录里的副本，包升级后若不同步，发布时会在这里提示。 -->
-	<PropertyGroup>
-		<_SyncNativeLibArg Condition="'$(SyncNativeLibs)' == 'true'">-Sync</_SyncNativeLibArg>
-		<!-- 单文件/AOT 发布时发布目录里的 .dll/.so/.dylib 都是原生库，追加反向检查以捕获「新依赖带来的新原生库」 -->
-		<_DetectExtraNativeArg Condition="'$(PublishAot)' == 'true' or '$(PublishSingleFile)' == 'true'">-DetectExtra</_DetectExtraNativeArg>
-	</PropertyGroup>
-
-	<Target Name="CheckNativeLibDrift" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' and '$(OS)' == 'Windows_NT' and '$(SkipNativeLibCheck)' != 'true'">
-		<!-- 去掉尾部分隔符：$(PublishDir) 以 "\" 结尾，直接塞进带引号的命令行会把结束引号吃掉。
-         必须在 Target 内部求值 —— 静态 PropertyGroup 求值时 $(PublishDir) 还没定下来。 -->
-		<PropertyGroup>
-			<_PublishDirForCheck>$(PublishDir.TrimEnd('\'))</_PublishDirForCheck>
-		</PropertyGroup>
-		<Exec WorkingDirectory="$(MSBuildProjectDirectory)" ContinueOnError="WarnAndContinue" Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\Sync-NativeLibs.ps1&quot; -Rid $(RuntimeIdentifier) -PublishDir &quot;$(_PublishDirForCheck)&quot; -NativeDir &quot;$(MSBuildProjectDirectory)\runtimes\$(RuntimeIdentifier)\native&quot; $(_SyncNativeLibArg) $(_DetectExtraNativeArg)" />
+		原生库按平台（RID）嵌入程序集：源头是 NuGet 包解析出的该 RID 原生库（ResolvePackageAssets 产出的
+		NativeCopyLocalItems，如 SQLitePCLRaw 包自带的 runtimes/<rid>/native/*），不再在仓库里保存副本
+		（见 .gitignore 的 **/runtimes/）。以「纯文件名」作为资源名嵌入，运行时由 NativeLibraryBootstrapper
+		解压到数据目录 native/ 并动态加载，因此 AOT 单文件发布目录只需要一个 exe。
+		Linux 下 libe_sqlite3.so 不直接使用，由 SqliteLibraryLinker 改成指向系统 libsqlite3.so.0 的软链接。
+	-->
+	<Target Name="EmbedNativeLibraries" BeforeTargets="AssignTargetPaths" Condition="'$(RuntimeIdentifier)' != ''">
+		<ItemGroup>
+			<EmbeddedResource Include="@(NativeCopyLocalItems)">
+				<LogicalName>%(FileName)%(Extension)</LogicalName>
+			</EmbeddedResource>
+		</ItemGroup>
+		<Message Text="为 $(RuntimeIdentifier) 嵌入 NuGet 原生库: @(NativeCopyLocalItems->'%(Filename)%(Extension)', ', ')" Importance="high" />
+		<Warning Text="未找到平台 '$(RuntimeIdentifier)' 的 NuGet 原生库（NativeCopyLocalItems 为空），单文件发布将缺少原生库。" Condition="'@(NativeCopyLocalItems)' == ''" />
 	</Target>
 
 	<ItemGroup>

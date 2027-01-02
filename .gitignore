@@ -376,3 +376,7 @@ FodyWeavers.xsd
 /tools/peer-test/received
 /compare_screenshots
 /tools/peer-test
+
+# 原生库二进制（各 RID 的 SkiaSharp / HarfBuzzSharp / Angle / SQLite 等 .dll/.so/.dylib）不进仓库：
+# 构建时由桌面项目 csproj 从 NuGet 包解析并嵌入（见 EmbedNativeLibraries target）
+**/runtimes/
